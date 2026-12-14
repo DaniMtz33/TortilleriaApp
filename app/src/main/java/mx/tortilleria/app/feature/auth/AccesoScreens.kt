@@ -86,6 +86,16 @@ fun Inicio(
                 acceso.cerrarSesion()
             }
             if (cuenta.rol == Rol.DUENO) {
+                val molino = cuenta.negocio == Negocio.TORTILLERIA
+                val otro = if (molino) Negocio.MOLINO else Negocio.TORTILLERIA
+                val cual = if (molino) "molino de masa" else "tortillería"
+                if (acceso.cuentas.otroDe(cuenta) != null) {
+                    BotonSecundario("Ir a mi $cual") { acceso.irAOtroNegocio()?.let(abrirMiPantalla) }
+                } else if (acceso.cuentas.duenoDe(otro) == null) {
+                    BotonSecundario("También tengo ${if (molino) "un molino de masa" else "una tortillería"}") {
+                        acceso.irAOtroNegocio()?.let(abrirMiPantalla)
+                    }
+                }
                 if (!confirmarBorrado) {
                     BotonSecundario("Borrar y empezar de nuevo (prueba)") { confirmarBorrado = true }
                 } else {

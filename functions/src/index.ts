@@ -4,7 +4,7 @@
  */
 import { initializeApp } from 'firebase-admin/app';
 import { getAuth } from 'firebase-admin/auth';
-import { getFirestore } from 'firebase-admin/firestore';
+import { FieldValue, getFirestore } from 'firebase-admin/firestore';
 import { setGlobalOptions } from 'firebase-functions/v2';
 import { CallableRequest, HttpsError, onCall } from 'firebase-functions/v2/https';
 import { CASTIGO_MS, INTENTOS, codigoNuevo, guardarPin, huellaDe, pinCorrecto, pinValido } from './pin.js';
@@ -163,4 +163,73 @@ export const entrarConPin = onCall(async (pedido) => {
     return falla.resultado;
   });
   return responder(resultado, negocio, uid);
+});
+
+/** Entero de gramos o centavos, sin negativos. */
+function entero(valor: unknown, campo: string): number {
+  if (typeof valor !== 'number' || !Number.isSafeInteger(valor) || valor < 0 || valor > 1e11) {
+    throw new HttpsError('invalid-argument', `Falta o no sirve: ${campo}.`);
+  }
+  return valor;
+}
+
+const enMexico = (opciones: Intl.DateTimeFormatOptions) =>
+  new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Mexico_City', ...opciones }).format(new Date());
+
+/**
+ * Corte del día (RF-11 y RF-12). La carga y el cierre de ruta se leen del servidor, con su fecha y hora,
+ * y se guarda una sola vez. Insumos, fondo y gastos todavía los manda el teléfono.
+ */
+export const hacerCorte = onCall(async (pedido) => {
+  const negocio = texto(pedido.data?.negocio, 'negocio');
+  const persona = pedido.auth ? await usuario(negocio, pedido.auth.uid).get() : null;
+  if (pedido.auth?.token.negocio !== negocio || persona?.get('activo') !== true || persona.get('rol') !== 'encargado') {
+    throw new HttpsError('permission-denied', 'Solo el encargado hace el corte.');
+  }
+  const d = pedido.data;
+  const de = (campo: string) => entero(d?.[campo], campo);
+  const producidoG = de('producidoG');
+  const sobranteInicialG = de('sobranteInicialG');
+  const sobranteFinalG = de('sobranteFinalG');
+  const mermaG = de('mermaG');
+  const precioCentavos = de('precioCentavos');
+  const fondo = de('fondo');
+  const gastos = de('gastos');
+  const contado = de('contado');
+  if (!Array.isArray(d?.usos) || d.usos.length > 10) throw new HttpsError('invalid-argument', 'Faltan los insumos.');
+  const usos = d.usos.map((u: Record<string, unknown>) => ({
+    nombre: texto(u?.nombre, 'insumo'),
+    consumoG: entero(u?.consumoG, 'consumo'),
+    tortillaG: entero(u?.tortillaG, 'tortilla'),
+  }));
+
+  const fecha = enMexico({ year: 'numeric', month: '2-digit', day: '2-digit' });
+  const hora = enMexico({ hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
+  const base = db().doc(`businesses/${negocio}`);
+  const corte = base.collection('cashCuts').doc(fecha);
+
+  await db().runTransaction(async (tx) => {
+    const [previo, cargas, rutas] = await Promise.all([
+      tx.get(corte),
+      tx.get(base.collection('loads').where('fecha', '==', fecha)),
+      tx.get(base.collection('routes').where('fecha', '==', fecha)),
+    ]);
+    if (previo.exists) throw new HttpsError('already-exists', 'El corte de hoy ya está hecho.');
+    if (!cargas.empty && rutas.empty) {
+      throw new HttpsError('failed-precondition', 'Falta el cierre de ruta del repartidor.');
+    }
+    const suma = (docs: typeof cargas.docs, campo: string) => docs.reduce((total, x) => total + (x.get(campo) ?? 0), 0);
+    const cargadoG = suma(cargas.docs, 'gramos');
+    const devueltoG = suma(rutas.docs, 'devueltoG');
+    const cobros = suma(rutas.docs, 'efectivoCentavos');
+    const mostradorG = sobranteInicialG + producidoG - cargadoG + devueltoG - sobranteFinalG - mermaG;
+    // Mismo redondeo que en la app.
+    const venta = Math.floor((mostradorG * precioCentavos + 500) / 1000);
+    tx.create(corte, {
+      fecha, hora, producidoG, cargadoG, devueltoG, sobranteInicialG, sobranteFinalG, mermaG, mostradorG,
+      precioCentavos, venta, fondo, cobros, gastos, esperado: fondo + venta + cobros - gastos, contado, usos,
+      userId: pedido.auth!.uid, creado: FieldValue.serverTimestamp(),
+    });
+  });
+  return { listo: true };
 });

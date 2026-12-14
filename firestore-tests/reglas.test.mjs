@@ -132,6 +132,9 @@ test('entregas: solo el repartidor, y nada se borra', async () => {
   assert.equal(await crear(encargado, `${N}/deliveries`, 'e3', entrega), NO);
   assert.equal(await crear(repartidor, `${N}/deliveries`, 'e3', { ...entrega, gramos: -5 }), NO);
   assert.equal(await crear(repartidor, `${N}/deliveries`, 'e3', entrega), SI);
+  // Una visita en la que solo regresa tortilla también se anota.
+  assert.equal(await crear(repartidor, `${N}/deliveries`, 'e4', { ...entrega, gramos: 0, devueltoG: 2000 }), SI);
+  assert.equal(await crear(repartidor, `${N}/deliveries`, 'e5', { ...entrega, gramos: 0, devueltoG: 0 }), NO);
   assert.equal(await borrar(dueno, `${N}/deliveries/e3`), NO);
   assert.equal(await borrar(repartidor, `${N}/deliveries/e3`), NO);
 });
@@ -150,6 +153,40 @@ test('la carga la pone el encargado y la confirma el repartidor', async () => {
   assert.equal(await crear(encargado, `${N}/loads`, 'l1', { gramos: 40000 }), SI);
   assert.equal(await cambiar(repartidor, `${N}/loads/l1`, { gramos: 50000 }), NO);
   assert.equal(await cambiar(repartidor, `${N}/loads/l1`, { confirmadaPor: 'rep' }), SI);
+});
+
+test('una carga solo se corrige con una solicitud aprobada', async () => {
+  assert.equal(await crear(encargado, `${N}/loads`, 'l2', { gramos: 40000 }), SI);
+  const pedido = { loadId: 'l2', anteriorG: 40000, nuevoG: 35000, motivo: 'conté mal', estado: 'pendiente', userId: 'enc' };
+  assert.equal(await crear(repartidor, `${N}/changeRequests`, 's1', { ...pedido, userId: 'rep' }), NO);
+  assert.equal(await crear(encargado, `${N}/changeRequests`, 's1', pedido), SI);
+  assert.equal(await cambiar(encargado, `${N}/changeRequests/s1`, { estado: 'aprobada' }), NO);
+  assert.equal(await cambiar(dueno, `${N}/loads/l2`, { gramos: 35000, correccionId: 's1' }), NO); // sin contestar
+
+  const corregir = (gramos) => pedir(dueno, 'POST', `${BASE}:commit`, {
+    writes: [
+      {
+        update: { name: `${BASE}/${N}/changeRequests/s1`, fields: campos({ estado: 'aprobada' }) },
+        updateMask: { fieldPaths: ['estado'] },
+      },
+      {
+        update: { name: `${BASE}/${N}/loads/l2`, fields: campos({ gramos, correccionId: 's1' }) },
+        updateMask: { fieldPaths: ['gramos', 'correccionId', 'confirmadaPor'] },
+      },
+    ],
+  });
+  assert.equal(await corregir(1000), NO); // otra cantidad que la pedida
+  assert.equal(await corregir(35000), SI);
+  assert.equal(await cambiar(dueno, `${N}/changeRequests/s1`, { estado: 'rechazada' }), NO);
+});
+
+test('la ruta se cierra una vez y solo la propia', async () => {
+  const cierre = { driverId: 'rep', devueltoG: 2000, mermaG: 0, efectivoCentavos: 30000 };
+  assert.equal(await crear(encargado, `${N}/routes`, 'r1', cierre), NO);
+  assert.equal(await crear(repartidor, `${N}/routes`, 'r1', { ...cierre, devueltoG: -1 }), NO);
+  assert.equal(await crear(repartidor, `${N}/routes`, 'r1', cierre), SI);
+  assert.equal(await cambiar(repartidor, `${N}/routes/r1`, { efectivoCentavos: 0 }), NO);
+  assert.equal(await leer(encargado, `${N}/routes/r1`), SI);
 });
 
 test('la jornada lleva la hora del servidor y es de cada quien', async () => {

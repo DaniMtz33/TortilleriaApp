@@ -14,6 +14,9 @@ import java.time.LocalTime
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import mx.tortilleria.app.core.calculo.Calculos
+import mx.tortilleria.app.core.calculo.EntregaFechada
+import mx.tortilleria.app.core.calculo.PagoJunto
+import mx.tortilleria.app.core.calculo.Sincronia
 import mx.tortilleria.app.core.calculo.Pagos
 import mx.tortilleria.app.core.modelo.Confirmacion
 import mx.tortilleria.app.core.modelo.Movimiento
@@ -102,7 +105,70 @@ data class Estado(
     )
 }
 
+/** Adónde se mandan las entregas y los pagos cuando hay servidor. Lo que cambie regresa por [PrototipoViewModel.recibir]. */
+interface Nube {
+    fun entregar(tiendaId: Int, gramos: Long, devueltoG: Long, precioCentavos: Long, hora: String)
+    fun responder(entregaId: Int, recibidoG: Long?, nota: String)
+    fun pagar(tiendaId: Int, centavos: Long, forma: FormaPago, conComprobante: Boolean, porTienda: Boolean, hora: String)
+    fun resolver(pagoId: Int, estado: EstadoPago)
+    fun cargar(gramos: Long, hora: String)
+    fun confirmarCarga(viajeId: Int)
+    fun pedirCambioDeCarga(viajeId: Int, anteriorG: Long, nuevoG: Long, motivo: String, fecha: String)
+    fun resolverCambioDeCarga(solicitudId: Int, aprobar: Boolean)
+    fun cerrarRuta(devueltoG: Long, mermaG: Long, efectivoCentavos: Long, hora: String)
+    /** El servidor pone la carga, lo que regresó, el efectivo, la fecha y las cuentas. */
+    fun hacerCorte(datos: Corte)
+}
+
 class PrototipoViewModel(app: Application) : AndroidViewModel(app) {
+    var nube: Nube? = null
+
+    fun recibir(entregas: List<EntregaFechada>, pagos: List<PagoJunto>) {
+        val del = Sincronia.armar(tiendasSinMovimientos(), entregas, pagos, hoy())
+        estado = estado.copy(tiendas = del.tiendas, entregas = del.entregas, pagos = del.pagos)
+    }
+
+    fun recibirCargas(viajes: List<Viaje>, cambios: List<Solicitud>) {
+        estado = estado.copy(
+            viajes = viajes,
+            // Los cambios de insumos siguen siendo de este teléfono.
+            solicitudes = estado.solicitudes.filter { it.viajeId == null } + cambios,
+        )
+        recalcularCorte()
+    }
+
+    /** El corte tal como lo guardó el servidor. */
+    private var corteServidor: Corte? = null
+
+    fun recibirCierres(cierres: List<CierreRuta>) {
+        val cierre = if (cierres.isEmpty()) null else CierreRuta(
+            cierres.sumOf { it.devueltoG }, cierres.sumOf { it.mermaG }, cierres.sumOf { it.efectivoEntregado },
+        )
+        estado = estado.copy(cierreRuta = cierre)
+    }
+
+    fun recibirCorte(corte: Corte?) {
+        corteServidor = corte
+        estado = estado.copy(corte = corte?.conCarga(estado.cargaG ?: 0))
+    }
+
+    /** Al salir no debe quedar en pantalla nada de lo que bajó del servidor. */
+    fun desconectar() {
+        if (nube == null) return
+        nube = null
+        corteServidor = null
+        estado = estado.copy(
+            tiendas = tiendasSinMovimientos(), entregas = emptyList(), pagos = emptyList(),
+            viajes = emptyList(), solicitudes = estado.solicitudes.filter { it.viajeId == null },
+            cierreRuta = null, corte = null,
+        )
+    }
+
+    private fun tiendasSinMovimientos() = estado.tiendas.map { tienda ->
+        val inicial = Estado().tiendas.firstOrNull { it.id == tienda.id }?.saldoAnteriorCentavos ?: 0
+        tienda.copy(saldoAnteriorCentavos = inicial)
+    }
+
     // Solo los insumos se guardan en el teléfono; lo demás del prototipo sigue en memoria.
     private val memoria = app.getSharedPreferences("insumos", Context.MODE_PRIVATE)
 
@@ -269,6 +335,12 @@ class PrototipoViewModel(app: Application) : AndroidViewModel(app) {
     fun resolverSolicitud(id: Int, aprobar: Boolean) {
         val s = estado.solicitudes.first { it.id == id }
         if (s.estado != EstadoSolicitud.PENDIENTE) return
+        if (s.viajeId != null) {
+            nube?.let {
+                it.resolverCambioDeCarga(id, aprobar)
+                return
+            }
+        }
         val resuelta = s.copy(estado = if (aprobar) EstadoSolicitud.APROBADA else EstadoSolicitud.RECHAZADA)
         estado = estado.copy(solicitudes = estado.solicitudes.map { if (it.id == id) resuelta else it })
         if (aprobar) {
@@ -281,6 +353,10 @@ class PrototipoViewModel(app: Application) : AndroidViewModel(app) {
 
     /** Si ya había corte, se rehacen las cuentas con el dato corregido; lo contado no cambia. */
     private fun recalcularCorte() {
+        if (nube != null) {
+            recibirCorte(corteServidor)
+            return
+        }
         val c = estado.corte ?: return
         val producido = estado.producidoG
         val cargado = estado.cargaG ?: 0
@@ -325,17 +401,29 @@ class PrototipoViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun cargar(gramos: Long) {
+        nube?.let {
+            it.cargar(gramos, ahora())
+            return
+        }
         val id = (estado.viajes.maxOfOrNull { it.id } ?: 0) + 1
         estado = estado.copy(viajes = estado.viajes + Viaje(id, gramos, ahora()))
     }
 
     fun confirmarViaje(id: Int) {
+        nube?.let {
+            it.confirmarCarga(id)
+            return
+        }
         estado = estado.copy(viajes = estado.viajes.map { if (it.id == id) it.copy(confirmado = true) else it })
     }
 
     fun pedirCambioDeCarga(viajeId: Int, nuevoG: Long, motivo: String) {
         val viaje = estado.viajes.firstOrNull { it.id == viajeId } ?: return
         if (estado.solicitudes.any { it.viajeId == viajeId && it.estado == EstadoSolicitud.PENDIENTE }) return
+        nube?.let {
+            it.pedirCambioDeCarga(viajeId, viaje.gramos, nuevoG, motivo, hoy())
+            return
+        }
         val id = (estado.solicitudes.maxOfOrNull { it.id } ?: 0) + 1
         estado = estado.copy(
             solicitudes = estado.solicitudes +
@@ -379,6 +467,13 @@ class PrototipoViewModel(app: Application) : AndroidViewModel(app) {
         conComprobante: Boolean,
     ) {
         val tienda = estado.tienda(tiendaId)
+        nube?.let {
+            it.entregar(tiendaId, gramos, devueltoG, tienda.precioCentavos, ahora())
+            if (pagado > 0) {
+                it.pagar(tiendaId, pagado, forma, conComprobante && forma != FormaPago.EFECTIVO, false, ahora())
+            }
+            return
+        }
         val entrega = Entrega(
             estado.entregas.size + 1, tiendaId, gramos, devueltoG, tienda.precioCentavos, ahora(),
         )
@@ -394,6 +489,10 @@ class PrototipoViewModel(app: Application) : AndroidViewModel(app) {
 
     /** La tienda confirma (RF-29) o reporta cuántos kilos recibió en realidad. */
     fun responderEntrega(id: Int, recibidoG: Long?, nota: String = "") {
+        nube?.let {
+            it.responder(id, recibidoG, nota)
+            return
+        }
         estado = estado.copy(
             entregas = estado.entregas.map {
                 if (it.id != id) it else it.copy(
@@ -407,12 +506,21 @@ class PrototipoViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun tiendaReportaPago(tiendaId: Int, centavos: Long, forma: FormaPago, conComprobante: Boolean) {
+        nube?.let {
+            it.pagar(tiendaId, centavos, forma, conComprobante && forma != FormaPago.EFECTIVO, true, ahora())
+            return
+        }
         estado = estado.copy(
             pagos = Pagos.reportar(estado.pagos, tiendaId, centavos, forma, conComprobante, porTienda = true),
         )
     }
 
     fun tiendaAdjunta(pagoId: Int) {
+        nube?.let {
+            val pago = estado.pagos.firstOrNull { p -> p.id == pagoId } ?: return
+            it.pagar(pago.tiendaId, pago.centavos, pago.forma, true, true, ahora())
+            return
+        }
         estado = estado.copy(
             pagos = estado.pagos.map {
                 if (it.id == pagoId) it.copy(conComprobante = true, porTienda = true) else it
@@ -429,10 +537,18 @@ class PrototipoViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun revisarPago(id: Int, nuevo: EstadoPago) {
+        nube?.let {
+            it.resolver(id, nuevo)
+            return
+        }
         estado = estado.copy(pagos = estado.pagos.map { if (it.id == id) it.copy(estado = nuevo) else it })
     }
 
     fun cerrarRuta(devueltoG: Long, mermaG: Long, efectivoEntregado: Long) {
+        nube?.let {
+            it.cerrarRuta(devueltoG, mermaG, efectivoEntregado, ahora())
+            return
+        }
         estado = estado.copy(cierreRuta = CierreRuta(devueltoG, mermaG, efectivoEntregado))
     }
 
@@ -455,8 +571,7 @@ class PrototipoViewModel(app: Application) : AndroidViewModel(app) {
             sobranteInicialG, e.producidoG, cargado, devuelto, sobranteFinalG, mermaG,
         )
         val venta = Calculos.importe(mostrador, e.precioMostrador)
-        estado = e.copy(
-            corte = Corte(
+        val corte = Corte(
                 hora = ahora(),
                 producidoG = e.producidoG,
                 cargadoG = cargado,
@@ -473,7 +588,11 @@ class PrototipoViewModel(app: Application) : AndroidViewModel(app) {
                 esperado = Calculos.dineroEsperado(fondo, venta, cobros, e.gastosTotal),
                 contado = contado,
                 usos = e.insumosEnUso.mapNotNull { it.uso },
-            ),
         )
+        nube?.let {
+            it.hacerCorte(corte)
+            return
+        }
+        estado = e.copy(corte = corte)
     }
 }

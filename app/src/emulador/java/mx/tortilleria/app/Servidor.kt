@@ -10,6 +10,7 @@ import com.google.firebase.functions.FirebaseFunctions
 import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
 import kotlin.coroutines.suspendCoroutine
+import mx.tortilleria.app.core.datos.PrototipoViewModel
 import mx.tortilleria.app.core.seguridad.Negocio
 import mx.tortilleria.app.core.seguridad.Rol
 
@@ -61,7 +62,23 @@ class Servidor(contexto: Context) {
         }
     }
 
-    fun salir() = auth.signOut()
+    private var enLinea: Sincronizacion? = null
+
+    fun salir() {
+        enLinea?.cerrar()
+        enLinea = null
+        auth.signOut()
+    }
+
+    /** Cargas, entregas y pagos de la tortillería, según lo que cada rol puede ver. */
+    fun sincronizar(negocio: String, rol: Rol, cliente: Int?, datos: PrototipoViewModel, alFallar: (String) -> Unit) {
+        val uid = auth.currentUser?.uid ?: return
+        enLinea?.cerrar()
+        enLinea = null
+        datos.desconectar()
+        if (negocioDe(negocio) != Negocio.TORTILLERIA) return
+        enLinea = Sincronizacion(base.document("businesses/$negocio"), funciones, uid, rol, cliente, datos, alFallar)
+    }
 
     // --- Dueño: correo y contraseña ---
 
@@ -72,7 +89,12 @@ class Servidor(contexto: Context) {
         } else {
             auth.signInWithEmailAndPassword(correo, clave).esperar()
         }
-        val uid = sesion.user!!.uid
+        return abrirNegocio(negocio)
+    }
+
+    /** El mismo correo puede tener tortillería y molino. */
+    suspend fun abrirNegocio(negocio: Negocio): String {
+        val uid = auth.currentUser!!.uid
         val prefijo = if (negocio == Negocio.MOLINO) "molino" else "tort"
         val id = "$prefijo-$uid"
         base.document("businesses/$id").set(mapOf("ownerUid" to uid, "nombre" to negocio.texto)).esperar()

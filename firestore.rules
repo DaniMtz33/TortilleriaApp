@@ -83,20 +83,42 @@ service cloud.firestore {
       match /loads/{id} {
         allow read: if esDueno() || es(['encargado', 'repartidor']);
         allow create: if es(['encargado']) && positivo(datos().gramos) && !('confirmadaPor' in datos());
-        allow update: if es(['repartidor']) && !('confirmadaPor' in resource.data)
-          && cambiaSolo(['confirmadaPor']) && datos().confirmadaPor == uid();
+        allow update: if (es(['repartidor']) && !('confirmadaPor' in resource.data)
+            && cambiaSolo(['confirmadaPor']) && datos().confirmadaPor == uid())
+          // El dueño corrige solo al aprobar una solicitud, y hay que confirmar otra vez (RF-09, RF-13).
+          || (esDueno() && cambiaSolo(['gramos', 'confirmadaPor', 'correccionId'])
+            && !('confirmadaPor' in datos()) && aprueba(datos().correccionId, id));
+      }
+      function cambio(id) { return /databases/$(database)/documents/businesses/$(b)/changeRequests/$(id); }
+      function aprueba(solicitud, carga) {
+        return get(cambio(solicitud)).data.estado == 'pendiente'
+          && getAfter(cambio(solicitud)).data.estado == 'aprobada'
+          && get(cambio(solicitud)).data.loadId == carga
+          && get(cambio(solicitud)).data.nuevoG == datos().gramos;
+      }
+
+      // El encargado pide, el dueño contesta una vez; lo pedido no se cambia ni se borra.
+      match /changeRequests/{id} {
+        allow read: if esDueno() || es(['encargado']);
+        allow create: if es(['encargado']) && datos().userId == uid() && datos().estado == 'pendiente'
+          && datos().nuevoG is int && datos().nuevoG >= 0 && datos().motivo is string;
+        allow update: if esDueno() && resource.data.estado == 'pendiente' && cambiaSolo(['estado'])
+          && datos().estado in ['aprobada', 'rechazada'];
       }
 
       match /routes/{id} {
         allow read: if esDueno() || es(['encargado']) || (es(['repartidor']) && resource.data.driverId == uid());
-        allow create: if es(['repartidor']) && datos().driverId == uid();
-        allow update: if es(['repartidor']) && resource.data.driverId == uid() && datos().driverId == uid();
+        // Se cierra una sola vez: ya cerrada no se cambia (RF-06).
+        allow create: if es(['repartidor']) && datos().driverId == uid()
+          && datos().devueltoG is int && datos().devueltoG >= 0 && datos().mermaG is int && datos().mermaG >= 0
+          && datos().efectivoCentavos is int && datos().efectivoCentavos >= 0;
       }
 
       match /deliveries/{id} {
         allow read: if esDueno() || es(['encargado', 'repartidor']) || miTienda(resource.data.storeId);
         allow create: if es(['repartidor']) && datos().driverId == uid()
-          && positivo(datos().gramos) && positivo(datos().precioCentavos)
+          && datos().gramos is int && datos().gramos >= 0 && datos().get('devueltoG', 0) >= 0
+          && datos().gramos + datos().get('devueltoG', 0) > 0 && positivo(datos().precioCentavos)
           && datos().estadoConfirmacion == 'pendiente';
         // La tienda contesta una sola vez y no puede tocar lo demás (RF-29).
         allow update: if (miTienda(resource.data.storeId)

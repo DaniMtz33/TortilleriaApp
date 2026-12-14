@@ -81,6 +81,39 @@ test('canjear, entrar, fallar, bloquear y dar de baja', async () => {
   assert.equal(await leer(ficha, 'businesses/uno'), 403); // la sesión abierta ya no lee nada del negocio
 });
 
+test('el corte lo calcula el servidor con la carga y la ruta, y una sola vez', async () => {
+  const persona = async (nombre, rol) => {
+    const { codigo } = await llamar('crearInvitacion', { negocio: 'uno', nombre, rol }, dueno);
+    const entrada = await llamar('canjearInvitacion', { codigo, pin: '739104' });
+    return { uid: entrada.uid, ficha: await canjear(entrada.token) };
+  };
+  const encargado = await persona('Ana', 'encargado');
+  const repartidor = await persona('Beto', 'repartidor');
+  const hoy = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Mexico_City' }).format(new Date());
+  const escribir = async (ficha, coleccion, id, fields) =>
+    assert.equal((await json(`${FIRESTORE}/v1/${BASE}/businesses/uno/${coleccion}?documentId=${id}`, { fields }, ficha)).estado, 200);
+  const n = (valor) => ({ integerValue: String(valor) });
+  const s = (valor) => ({ stringValue: valor });
+  const corte = {
+    negocio: 'uno', producidoG: 100000, sobranteInicialG: 0, sobranteFinalG: 5000, mermaG: 0, precioCentavos: 2200,
+    fondo: 50000, gastos: 1000, contado: 200000, usos: [{ nombre: 'Masa', consumoG: 50000, tortillaG: 40000 }],
+  };
+
+  await escribir(encargado.ficha, 'loads', '1', { gramos: n(40000), fecha: s(hoy) });
+  assert.equal((await llamar('hacerCorte', corte, repartidor.ficha)).error, 'PERMISSION_DENIED');
+  assert.equal((await llamar('hacerCorte', corte, encargado.ficha)).error, 'FAILED_PRECONDITION');
+  await escribir(repartidor.ficha, 'routes', 'r1', {
+    driverId: s(repartidor.uid), fecha: s(hoy), devueltoG: n(3000), mermaG: n(0), efectivoCentavos: n(30000),
+  });
+  assert.equal((await llamar('hacerCorte', corte, encargado.ficha)).listo, true);
+  assert.equal((await llamar('hacerCorte', corte, encargado.ficha)).error, 'ALREADY_EXISTS');
+
+  const { datos } = await json(`${FIRESTORE}/v1/${BASE}/businesses/uno/cashCuts/${hoy}`, null, encargado.ficha, 'GET');
+  // 100 - 40 + 3 - 5 = 58 kg a $22 = $1,276; más $500 de fondo y $300 de ruta, menos $10 de gastos.
+  assert.equal(datos.fields.mostradorG.integerValue, '58000');
+  assert.equal(datos.fields.esperado.integerValue, String(127600 + 50000 + 30000 - 1000));
+});
+
 // Va al final: deja bloqueada esta dirección.
 test('adivinar códigos se bloquea', async () => {
   const { codigo } = await invitar();

@@ -67,6 +67,26 @@ class AccesoTest {
     }
 
     @Test
+    fun `un dueno puede tener tortilleria y molino con el mismo PIN y los mismos intentos`() {
+        val (cuentas, molino) = inicio.first.agregarNegocio(dueno)!!
+        assertEquals(Negocio.MOLINO, molino.negocio)
+        assertEquals(molino, cuentas.otroDe(dueno))
+        assertNull(cuentas.agregarNegocio(dueno))
+        var fallando = cuentas
+        repeat(3) { fallando = fallando.entrar(dueno.id, "000111", 0).first }
+        repeat(2) { fallando = fallando.entrar(molino.id, "000111", 0).first }
+        assertTrue(fallando.entrar(dueno.id, "482915", 0).second is Acceso.Bloqueado)
+    }
+
+    @Test
+    fun `no se puede tomar el negocio de otro dueno`() {
+        val (cuentas, _) = inicio.first.crearDueno(Negocio.MOLINO, "Molinero", "615283")!!
+        assertNull(cuentas.agregarNegocio(dueno))
+        assertNull(cuentas.otroDe(dueno))
+        assertNull(conRepartidor.agregarNegocio(conRepartidor.lista.last()))
+    }
+
+    @Test
     fun `adivinar codigos tambien se bloquea`() {
         var cuentas = conRepartidor
         repeat(5) { cuentas = cuentas.activar("NOEXISTE", "739104", 0)!!.first }

@@ -1,5 +1,6 @@
 package mx.tortilleria.app
 
+import android.widget.Toast
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
@@ -18,12 +19,14 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.ViewModelProvider
 import com.google.firebase.FirebaseNetworkException
 import com.google.firebase.auth.FirebaseAuthException
 import com.google.firebase.functions.FirebaseFunctionsException
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 import mx.tortilleria.app.core.datos.AccesoViewModel
+import mx.tortilleria.app.core.datos.PrototipoViewModel
 import mx.tortilleria.app.core.seguridad.Cuenta
 import mx.tortilleria.app.core.seguridad.DIGITOS_PIN
 import mx.tortilleria.app.core.seguridad.Negocio
@@ -43,8 +46,7 @@ import mx.tortilleria.app.core.ui.Tarjeta
 class ServidorActivity : MainActivity() {
     private val servidor by lazy { Servidor(applicationContext) }
 
-    /** Id del negocio de quien está dentro. */
-    private var negocio = ""
+    private val datos by lazy { ViewModelProvider(this)[PrototipoViewModel::class.java] }
 
     @Composable
     override fun PantallaAcceso(
@@ -54,8 +56,11 @@ class ServidorActivity : MainActivity() {
         entro: (Cuenta) -> Unit,
         borrarTodo: () -> Unit,
     ) {
-        Acceso(servidor, acceso, abrir) { idNegocio, cuenta ->
+        Acceso(servidor, datos, acceso, abrir) { idNegocio, cuenta ->
             negocio = idNegocio
+            servidor.sincronizar(idNegocio, cuenta.rol, cuenta.vinculoId, datos) { mensaje ->
+                Toast.makeText(this, mensaje, Toast.LENGTH_LONG).show()
+            }
             acceso.entrarDesdeServidor(cuenta)
             entro(cuenta)
         }
@@ -68,7 +73,12 @@ class ServidorActivity : MainActivity() {
         clientes: List<Pair<Int, String>>,
         atras: () -> Unit,
     ) {
-        PersonalServidor(servidor, this.negocio, clientes, atras)
+        PersonalServidor(servidor, ServidorActivity.negocio, clientes, atras)
+    }
+
+    private companion object {
+        /** Id del negocio de quien está dentro; sobrevive si la pantalla se vuelve a crear. */
+        var negocio = ""
     }
 }
 
@@ -135,6 +145,7 @@ private fun cuentaDe(persona: Persona) =
 @Composable
 private fun Acceso(
     servidor: Servidor,
+    datos: PrototipoViewModel,
     acceso: AccesoViewModel,
     abrir: (Cuenta) -> Unit,
     dentro: (String, Cuenta) -> Unit,
@@ -149,7 +160,10 @@ private fun Acceso(
 
     // Sin sesión en la app tampoco queda sesión en el servidor.
     LaunchedEffect(cuenta == null, paso) {
-        if (cuenta == null && paso == "inicio") servidor.salir()
+        if (cuenta == null && paso == "inicio") {
+            servidor.salir()
+            datos.desconectar()
+        }
     }
 
     val entrar = { respuesta: Respuesta ->
@@ -166,8 +180,20 @@ private fun Acceso(
         cuenta != null -> Pantalla("Masa y tortilla") {
             Portada("Hola, ${cuenta.nombre}", "${cuenta.rol.texto} · ${cuenta.negocio.texto}")
             BotonGrande("Entrar a mi pantalla") { abrir(cuenta) }
+            if (cuenta.rol == Rol.DUENO) {
+                val otro = if (cuenta.negocio == Negocio.MOLINO) Negocio.TORTILLERIA else Negocio.MOLINO
+                val cual = if (otro == Negocio.MOLINO) "molino de masa" else "tortillería"
+                BotonSecundario("Ir a mi $cual") {
+                    red.hacer {
+                        val id = servidor.abrirNegocio(otro)
+                        dentro(id, Cuenta(0, otro, Rol.DUENO, cuenta.nombre))
+                    }
+                }
+                if (red.error.isNotEmpty()) Aviso(red.error)
+            }
             BotonSecundario("Cerrar sesión") {
                 servidor.salir()
+                datos.desconectar()
                 acceso.cerrarSesion()
                 atras()
             }

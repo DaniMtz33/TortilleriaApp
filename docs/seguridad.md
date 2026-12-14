@@ -62,4 +62,8 @@ firebase emulators:start --only auth,firestore,functions --project demo-tortille
 ./gradlew installEmulador
 ```
 
-Falta: proyecto real y `google-services.json`, Google como opción para el dueño, recuperar contraseña y guardar en Firestore los datos del día.
+En la tortillería, **cargas, sus solicitudes de cambio, entregas, pagos, cierre de ruta y corte ya se guardan en Firestore**. Sin conexión, Firestore los guarda en el teléfono y los sube después.
+
+Todavía solo viven en el teléfono: turnos, insumos, gastos, pedidos, tiendas nuevas y todo el molino. El corte lo calcula la función `hacerCorte` (necesita conexión): carga y ruta salen del servidor, pero producción, fondo y gastos todavía los manda el teléfono del encargado.
+
+Falta: proyecto real y `google-services.json`, Google como opción para el dueño y recuperar contraseña.

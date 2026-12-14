@@ -197,5 +197,19 @@ data class Corte(
     val usos: List<Uso>,
 ) {
     val diferencia get() = Calculos.diferenciaCaja(contado, esperado)
+
+    /** Las mismas cuentas con la carga corregida; lo contado no cambia (RF-13). */
+    fun conCarga(gramos: Long): Corte {
+        val mostrador = Calculos.mostradorGramos(
+            sobranteInicialG, producidoG, gramos, devueltoG, sobranteFinalG, mermaG,
+        )
+        val venta = Calculos.importe(mostrador, precioCentavos)
+        return copy(
+            cargadoG = gramos,
+            mostradorG = mostrador,
+            venta = venta,
+            esperado = Calculos.dineroEsperado(fondo, venta, cobros, this.gastos),
+        )
+    }
     val faltaDinero get() = diferencia < 0
 }

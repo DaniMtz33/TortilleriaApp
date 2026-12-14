@@ -65,6 +65,17 @@ class AccesoViewModel(app: Application) : AndroidViewModel(app) {
         return dueno
     }
 
+    /** Cambia al otro negocio del mismo dueño; lo crea la primera vez. */
+    fun irAOtroNegocio(): Cuenta? {
+        val actual = sesion?.takeIf { it.rol == Rol.DUENO } ?: return null
+        val otra = cuentas.otroDe(actual) ?: cuentas.agregarNegocio(actual)?.let { (nuevas, cuenta) ->
+            guardar(nuevas)
+            cuenta
+        } ?: return null
+        sesionId = otra.id
+        return otra
+    }
+
     fun entrar(id: Int, pin: String): Acceso = aplicar(cuentas.entrar(id, pin, System.currentTimeMillis()))
 
     fun activar(codigo: String, pin: String): Acceso? =

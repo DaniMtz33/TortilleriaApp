@@ -100,6 +100,27 @@ data class Cuentas(
         return copy(lista = lista + dueno) to dueno
     }
 
+    /** La cuenta del mismo dueño en su otro negocio: comparten PIN. */
+    fun otroDe(quien: Cuenta) = lista.firstOrNull {
+        it.rol == Rol.DUENO && it.negocio != quien.negocio && it.activa && it.sal == quien.sal
+    }
+
+    /** Un dueño puede tener tortillería y molino. Nulo si el otro negocio ya es de alguien más. */
+    fun agregarNegocio(quien: Cuenta): Pair<Cuentas, Cuenta>? {
+        val negocio = if (quien.negocio == Negocio.MOLINO) Negocio.TORTILLERIA else Negocio.MOLINO
+        if (!manda(quien, quien.negocio) || duenoDe(negocio) != null) return null
+        val actual = lista.first { it.id == quien.id }
+        val nueva = actual.copy(id = siguienteId(), negocio = negocio)
+        return copy(lista = lista + nueva) to nueva
+    }
+
+    /** Las cuentas con el mismo PIN comparten intentos, para no duplicarlos. */
+    private fun contar(cuenta: Cuenta, fallos: Int, bloqueadaHasta: Long) = copy(
+        lista = lista.map {
+            if (it.sal == cuenta.sal) it.copy(fallos = fallos, bloqueadaHasta = bloqueadaHasta) else it
+        },
+    )
+
     /** Solo el dueño administra, y solo lo de su negocio. */
     private fun manda(quien: Cuenta, negocio: Negocio) =
         lista.any { it.id == quien.id && it.activa && it.rol == Rol.DUENO && it.negocio == negocio }
@@ -149,14 +170,14 @@ data class Cuentas(
         if (ahora < cuenta.bloqueadaHasta) return this to Acceso.Bloqueado(minutosHasta(cuenta.bloqueadaHasta, ahora))
         if (cuenta.pinCorrecto(pin)) {
             val limpia = cuenta.copy(fallos = 0, bloqueadaHasta = 0)
-            return poner(limpia) to Acceso.Entro(limpia)
+            return contar(cuenta, 0, 0) to Acceso.Entro(limpia)
         }
         val fallos = cuenta.fallos + 1
         return if (fallos >= INTENTOS) {
-            poner(cuenta.copy(fallos = 0, bloqueadaHasta = ahora + CASTIGO_MS)) to
+            contar(cuenta, 0, ahora + CASTIGO_MS) to
                 Acceso.Bloqueado(CASTIGO_MS / 60_000)
         } else {
-            poner(cuenta.copy(fallos = fallos)) to Acceso.Incorrecto(INTENTOS - fallos)
+            contar(cuenta, fallos, 0) to Acceso.Incorrecto(INTENTOS - fallos)
         }
     }
 
