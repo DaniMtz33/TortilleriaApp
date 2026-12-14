@@ -14,7 +14,7 @@ private const val CANAL = "avisos"
 
 /**
  * Muestra el aviso como notificación; sin permiso, como mensaje dentro de la app.
- * Con la app cerrada no llega nada: para eso hace falta Messaging y un proyecto real.
+ * Con la app cerrada lo dispara [Mensajes].
  */
 fun avisar(contexto: Context, mensaje: String) {
     val permitido = Build.VERSION.SDK_INT < 33 ||
@@ -38,6 +38,8 @@ fun avisar(contexto: Context, mensaje: String) {
         .setStyle(android.app.Notification.BigTextStyle().bigText(mensaje))
         .setContentIntent(abrir)
         .setAutoCancel(true)
+        // El mismo aviso puede llegar por la app abierta y por el servidor: que suene una vez.
+        .setOnlyAlertOnce(true)
         .build()
     sistema.notify(mensaje.hashCode(), aviso)
 }

@@ -1,5 +1,9 @@
 package mx.tortilleria.app
 
+import mx.tortilleria.app.core.calculo.Avisos
+import java.util.concurrent.TimeUnit
+import com.google.android.gms.tasks.Tasks
+import com.google.firebase.messaging.FirebaseMessaging
 import android.content.Context
 import com.google.android.gms.tasks.Task
 import com.google.firebase.auth.UserProfileChangeRequest
@@ -48,6 +52,8 @@ class Servidor private constructor(private val contexto: Context) {
             .setProjectId(if (BuildConfig.EMULADOR) "demo-tortilleria" else BuildConfig.FIREBASE_PROYECTO)
             .setApplicationId(if (BuildConfig.EMULADOR) "1:1:android:1" else BuildConfig.FIREBASE_APP)
             .setApiKey(if (BuildConfig.EMULADOR) "A".repeat(39) else BuildConfig.FIREBASE_LLAVE)
+            // El número del proyecto va dentro del id de la app: "1:número:android:...".
+            .setGcmSenderId(if (BuildConfig.EMULADOR) "1" else BuildConfig.FIREBASE_APP.split(":").getOrNull(1))
             .build(),
     )
     private val auth = FirebaseAuth.getInstance(app)
@@ -68,6 +74,7 @@ class Servidor private constructor(private val contexto: Context) {
     private var enLinea: Escuchas? = null
 
     fun salir() {
+        olvidarTelefono()
         enLinea?.cerrar()
         enLinea = null
         auth.signOut()
@@ -95,6 +102,38 @@ class Servidor private constructor(private val contexto: Context) {
         } else {
             Sincronizacion(doc, funciones, uid, rol, cliente, datos, alFallar, alAvisar)
         }
+        // Los emuladores no mandan avisos a teléfonos.
+        if (!BuildConfig.EMULADOR) {
+            FirebaseMessaging.getInstance().token.addOnSuccessListener { guardarTelefono(it) }
+        }
+    }
+
+    // --- Avisos con la app cerrada ---
+
+    /** Apunta este teléfono a nombre de quien tiene la sesión. */
+    fun guardarTelefono(ficha: String) {
+        val uid = auth.currentUser?.uid ?: return
+        val negocio = memoria.getString("negocio", null) ?: return
+        base.document("businesses/$negocio/devices/$ficha").set(mapOf("userId" to uid))
+        memoria.edit().putString("ficha", ficha).apply()
+    }
+
+    private fun olvidarTelefono() {
+        val negocio = memoria.getString("negocio", null)
+        val ficha = memoria.getString("ficha", null)
+        if (negocio != null && ficha != null) base.document("businesses/$negocio/devices/$ficha").delete()
+        memoria.edit().remove("ficha").apply()
+        // Aunque no haya señal para borrarlo arriba, la ficha deja de servir.
+        if (!BuildConfig.EMULADOR) FirebaseMessaging.getInstance().deleteToken()
+    }
+
+    /** Lee lo que cambió, con los permisos de la sesión. Espera respuesta: no llamar desde la pantalla. */
+    fun textoDelAviso(negocio: String, coleccion: String, id: String, nuevo: Boolean): String? {
+        val sesion = abierta() ?: return null
+        return runCatching {
+            val doc = Tasks.await(base.document("businesses/$negocio/$coleccion/$id").get(), 8, TimeUnit.SECONDS)
+            doc.data?.let { Avisos.de(sesion.rol, coleccion, it, nuevo) }
+        }.getOrNull()
     }
 
     // --- Dueño: correo y contraseña ---

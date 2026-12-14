@@ -39,6 +39,13 @@ service cloud.firestore {
           && datos().keys().hasOnly(['nombre', 'telefono', 'rol', 'branchId', 'activo', 'dispositivos', 'tienda']);
       }
 
+      // El identificador de cada teléfono para avisarle con la app cerrada. Solo lo lee el servidor.
+      match /devices/{ficha} {
+        allow create, update: if (esDueno() || es(['encargado', 'repartidor', 'tienda']))
+          && datos().userId == uid() && datos().keys().hasOnly(['userId']);
+        allow delete: if sesion() && resource.data.userId == uid();
+      }
+
       match /supplies/{id} {
         allow read: if esDueno() || es(['encargado']);
         allow create, update: if esDueno();

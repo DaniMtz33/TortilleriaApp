@@ -70,9 +70,11 @@ dependencies {
     "emuladorImplementation"(libs.firebase.auth)
     "emuladorImplementation"(libs.firebase.firestore)
     "emuladorImplementation"(libs.firebase.functions)
+    "emuladorImplementation"(libs.firebase.messaging)
     "pilotoImplementation"(platform(libs.firebase.bom))
     "pilotoImplementation"(libs.firebase.auth)
     "pilotoImplementation"(libs.firebase.firestore)
     "pilotoImplementation"(libs.firebase.functions)
+    "pilotoImplementation"(libs.firebase.messaging)
     testImplementation(libs.junit)
 }

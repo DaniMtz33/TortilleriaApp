@@ -72,7 +72,7 @@ Falta: proyecto real y `google-services.json`, Google como opción para el dueñ
 
 En la versión con servidor llegan como notificación: solicitudes de cambio (al dueño) y su respuesta (a quien preguntó), cargas y su confirmación, entregas, diferencias, pagos y su respuesta, cierre de ruta y corte. También se guardan ya en Firestore los insumos, el fondo, los gastos y los rendimientos y precio del dueño.
 
-**Límite:** salen mientras la app está abierta o recién dejada en segundo plano. Para que lleguen con la app cerrada hace falta Firebase Cloud Messaging, con un proyecto real y una función que los envíe.
+**Con la app cerrada:** la función `avisar` (us-central1) manda por Firebase Cloud Messaging solo qué documento cambió, a quien le toca (`functions/src/destinatarios.ts`); el teléfono lo lee con sus permisos y arma el texto. Cada teléfono con sesión se apunta en `businesses/{b}/devices/{ficha}`, que solo lee el servidor; al cerrar sesión se borra. No llega si el usuario fuerza la detención de la app o el teléfono la restringe por batería. **Faltan** las alarmas programadas de pedidos (RF-44).
 
 ## Proyecto real (14 dic 2026)
 

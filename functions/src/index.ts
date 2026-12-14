@@ -233,3 +233,5 @@ export const hacerCorte = onCall(async (pedido) => {
   });
   return { listo: true };
 });
+
+export { avisar } from './avisos.js';

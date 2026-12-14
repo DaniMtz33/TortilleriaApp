@@ -260,6 +260,15 @@ test('la tienda cambia o cancela solo sus pedidos (RF-41)', async () => {
   assert.equal(await cambiar(tienda, `${N}/orders/p1`, { cancelado: false }), NO);
 });
 
+test('cada quien registra solo su teléfono y nadie los lee', async () => {
+  assert.equal(await crear(tienda, `${N}/devices`, 'tel1', { userId: 'tie' }), SI);
+  assert.equal(await crear(tienda, `${N}/devices`, 'tel2', { userId: 'rep' }), NO);
+  assert.equal(await crear(ajeno, `${N}/devices`, 'tel3', { userId: 'ajeno' }), NO);
+  assert.equal(await leer(dueno, `${N}/devices/tel1`), NO);
+  assert.equal(await borrar(repartidor, `${N}/devices/tel1`), NO);
+  assert.equal(await borrar(tienda, `${N}/devices/tel1`), SI);
+});
+
 test('el corte y la bitácora no se escriben desde el teléfono', async () => {
   for (const quien of [dueno, encargado]) {
     assert.equal(await crear(quien, `${N}/cashCuts`, `c-${quien.uid}`, { diferencia: 0 }), NO);

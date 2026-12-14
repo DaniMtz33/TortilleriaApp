@@ -6,6 +6,7 @@
 
     <!-- Solo aquí se permite hablar sin cifrar, y solo con la computadora donde corren los emuladores. -->
     <application
+        android:name=".Tlaxcalli"
         android:label="Tlaxcalli (servidor)"
         android:networkSecurityConfig="@xml/red_emulador"
         tools:replace="android:label">
@@ -21,5 +22,12 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
+        <service
+            android:name=".Mensajes"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="com.google.firebase.MESSAGING_EVENT" />
+            </intent-filter>
+        </service>
     </application>
 </manifest>
