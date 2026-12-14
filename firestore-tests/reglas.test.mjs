@@ -248,6 +248,18 @@ test('la jornada lleva la hora del servidor y es de cada quien', async () => {
   assert.equal(await leer(dueno, `${N}/shifts/j1`), SI);
 });
 
+test('la tienda cambia o cancela solo sus pedidos (RF-41)', async () => {
+  const pedido = (storeId) => ({ storeId, gramos: 10000, fecha: '2030-01-02', hora: '9:00', userId: 'x' });
+  assert.equal(await crear('admin', `${N}/orders`, 'p1', pedido('t1')), SI);
+  assert.equal(await crear('admin', `${N}/orders`, 'p2', pedido('t2')), SI);
+  assert.equal(await cambiar(tienda, `${N}/orders/p1`, { gramos: 15000 }), SI);
+  assert.equal(await cambiar(tienda, `${N}/orders/p2`, { gramos: 15000 }), NO);
+  assert.equal(await cambiar(tienda, `${N}/orders/p1`, { storeId: 't2' }), NO);
+  assert.equal(await cambiar(tienda, `${N}/orders/p1`, { gramos: 0 }), NO);
+  assert.equal(await cambiar(tienda, `${N}/orders/p1`, { cancelado: true }), SI);
+  assert.equal(await cambiar(tienda, `${N}/orders/p1`, { cancelado: false }), NO);
+});
+
 test('el corte y la bitácora no se escriben desde el teléfono', async () => {
   for (const quien of [dueno, encargado]) {
     assert.equal(await crear(quien, `${N}/cashCuts`, `c-${quien.uid}`, { diferencia: 0 }), NO);

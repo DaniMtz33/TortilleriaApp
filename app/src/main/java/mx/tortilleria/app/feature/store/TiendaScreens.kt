@@ -1,5 +1,9 @@
 package mx.tortilleria.app.feature.store
 
+import androidx.compose.material3.MaterialTheme
+import java.time.temporal.ChronoUnit
+import mx.tortilleria.app.core.modelo.Pedido
+import mx.tortilleria.app.core.calculo.Pedidos
 import mx.tortilleria.app.R
 import mx.tortilleria.app.core.ui.Cifra
 import mx.tortilleria.app.core.ui.BotonMenu
@@ -198,33 +202,83 @@ private fun NuevoPedido(vm: PrototipoViewModel, id: Int, atras: () -> Unit) {
     var hora by rememberSaveable { mutableStateOf("") }
     var dias by rememberSaveable { mutableStateOf(1) }
     val hoy = LocalDate.now(ZoneId.of("America/Mexico_City"))
-    val formato = DateTimeFormatter.ofPattern("EEE d MMM", Locale("es", "MX"))
     Pantalla("Nuevo pedido", atras) {
         CampoNumero("Kilos", texto) { texto = it }
-        // RF-40: la fecha de entrega es mañana o después.
-        Text("Día de entrega")
-        Row(
-            Modifier.horizontalScroll(rememberScrollState()),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            (1..7).forEach {
-                val etiqueta = if (it == 1) "Mañana" else hoy.plusDays(it.toLong()).format(formato)
-                FilterChip(selected = dias == it, onClick = { dias = it }, label = { Text(etiqueta) })
-            }
+        ElegirDia(hoy, hoy.plusDays(dias.toLong()).toString()) {
+            dias = ChronoUnit.DAYS.between(hoy, LocalDate.parse(it)).toInt()
         }
         CampoNumero("Hora (0 a 23, ejemplo 9)", hora) { hora = it }
         val gramos = aGramos(texto)
         val h = hora.toIntOrNull()?.takeIf { it in 0..23 }
         BotonGrande("Enviar pedido", activo = gramos != null && gramos > 0 && h != null) {
-            vm.pedir(id, gramos!!, hoy.plusDays(dias.toLong()).format(formato), "$h:00")
+            vm.pedir(id, gramos!!, hoy.plusDays(dias.toLong()).toString(), "$h:00")
             texto = ""
             hora = ""
         }
         val mios = vm.estado.pedidos.filter { it.tiendaId == id }
         if (mios.isNotEmpty()) {
-            Tarjeta("Mis pedidos") {
-                mios.forEach { Dato("${it.fecha}, ${it.hora} · Nuevo", kilos(it.gramos)) }
+            Text("Mis pedidos", style = MaterialTheme.typography.titleMedium)
+            mios.forEach { TarjetaPedido(vm, it, "${Pedidos.dia(it.fecha)}, ${it.hora}") }
+        }
+    }
+}
+
+/** Un pedido con sus botones para cambiarlo o cancelarlo (RF-41). */
+@Composable
+private fun TarjetaPedido(vm: PrototipoViewModel, pedido: Pedido, titulo: String) {
+    val hoy = LocalDate.now(ZoneId.of("America/Mexico_City"))
+    var cambiando by rememberSaveable(pedido.id) { mutableStateOf(false) }
+    var cancelando by rememberSaveable(pedido.id) { mutableStateOf(false) }
+    Tarjeta(titulo) {
+        Dato(if (pedido.cancelado) "Cancelado" else "Nuevo", kilos(pedido.gramos))
+        if (cambiando && Pedidos.sePuedeCambiar(pedido, hoy.toString())) {
+            var texto by rememberSaveable(pedido.id) { mutableStateOf("") }
+            var hora by rememberSaveable(pedido.id) { mutableStateOf(pedido.hora.substringBefore(':')) }
+            var dia by rememberSaveable(pedido.id) { mutableStateOf(pedido.fecha) }
+            CampoNumero("Kilos (antes ${kilos(pedido.gramos)})", texto) { texto = it }
+            ElegirDia(hoy, dia) { dia = it }
+            CampoNumero("Hora (0 a 23)", hora) { hora = it }
+            // Sin escribir kilos se quedan los de antes.
+            val gramos = if (texto.isBlank()) pedido.gramos else aGramos(texto)
+            val h = hora.toIntOrNull()?.takeIf { it in 0..23 }
+            BotonGrande("Guardar cambio", activo = gramos != null && gramos > 0 && h != null) {
+                vm.cambiarPedido(pedido.copy(gramos = gramos!!, fecha = dia, hora = "$h:00"))
+                cambiando = false
             }
+            BotonSecundario("Dejarlo como estaba") { cambiando = false }
+        } else if (cancelando) {
+            Text("¿Cancelar este pedido?")
+            BotonGrande("Sí, cancelarlo") {
+                vm.cambiarPedido(pedido.copy(cancelado = true))
+                cancelando = false
+            }
+            BotonSecundario("No") { cancelando = false }
+        } else {
+            if (Pedidos.sePuedeCambiar(pedido, hoy.toString())) BotonSecundario("Cambiar") { cambiando = true }
+            if (Pedidos.sePuedeCancelar(pedido, hoy.toString())) {
+                BotonSecundario("Cancelar pedido") { cancelando = true }
+            }
+        }
+    }
+}
+
+/** Mañana o después (RF-40). */
+@Composable
+private fun ElegirDia(hoy: LocalDate, elegido: String, elegir: (String) -> Unit) {
+    val formato = DateTimeFormatter.ofPattern("EEE d MMM", Locale("es", "MX"))
+    Text("Día de entrega")
+    Row(
+        Modifier.horizontalScroll(rememberScrollState()),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        (1..7).forEach {
+            val fecha = hoy.plusDays(it.toLong())
+            val etiqueta = if (it == 1) "Mañana" else fecha.format(formato)
+            FilterChip(
+                selected = fecha.toString() == elegido,
+                onClick = { elegir(fecha.toString()) },
+                label = { Text(etiqueta) },
+            )
         }
     }
 }
@@ -236,7 +290,7 @@ fun PedidosRecibidos(vm: PrototipoViewModel, atras: () -> Unit) {
     Pantalla("Pedidos", atras) {
         if (e.pedidos.isEmpty()) Text("No hay pedidos.")
         e.pedidos.forEach {
-            Tarjeta(e.tienda(it.tiendaId).nombre) { Dato("${it.fecha}, ${it.hora}", kilos(it.gramos)) }
+            TarjetaPedido(vm, it, "${e.tienda(it.tiendaId).nombre} · ${Pedidos.dia(it.fecha)}, ${it.hora}")
         }
     }
 }

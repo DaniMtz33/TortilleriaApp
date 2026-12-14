@@ -185,7 +185,10 @@ service cloud.firestore {
       match /orders/{id} {
         allow read: if esDueno() || es(['encargado', 'repartidor']) || miTienda(resource.data.storeId);
         allow create: if esDueno() || es(['encargado', 'repartidor']) || miTienda(datos().storeId);
-        allow update: if esDueno() || es(['encargado', 'repartidor']);
+        // Cambiar o cancelar (RF-41): no se cambia de tienda ni se revive uno cancelado.
+        allow update: if (esDueno() || es(['encargado', 'repartidor']) || miTienda(resource.data.storeId))
+          && resource.data.get('cancelado', false) != true
+          && cambiaSolo(['gramos', 'fecha', 'hora', 'cancelado']) && positivo(datos().gramos);
       }
 
       match /expenses/{id} {

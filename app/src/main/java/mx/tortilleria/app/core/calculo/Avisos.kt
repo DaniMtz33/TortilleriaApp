@@ -71,10 +71,14 @@ object Avisos {
                     else -> null
                 }
             }
-            "orders" ->
-                if (rol != Rol.CLIENTE && nuevo) {
-                    "Pedido nuevo: ${kilos(numero("gramos"))} para el ${texto("fecha")} a las ${texto("hora")}."
-                } else null
+            "orders" -> {
+                val que = "${kilos(numero("gramos"))} para el ${Pedidos.dia(texto("fecha").orEmpty())} a las ${texto("hora")}"
+                when {
+                    nuevo -> if (rol != Rol.CLIENTE) "Pedido nuevo: $que." else null
+                    datos["cancelado"] == true -> "Pedido cancelado: $que."
+                    else -> "Pedido cambiado: ahora son $que."
+                }
+            }
             "shifts" -> {
                 val quien = texto("rol")?.lowercase()
                 when {

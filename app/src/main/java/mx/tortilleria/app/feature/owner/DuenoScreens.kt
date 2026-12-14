@@ -79,7 +79,7 @@ fun ResumenDueno(vm: PrototipoViewModel, ir: (String) -> Unit, atras: () -> Unit
         BotonMenu(R.drawable.ic_pagos, "Pagos por verificar ($porVerificar)") { ir("pagos") }
         BotonMenu(R.drawable.ic_adeudos, "Adeudos por tienda") { ir("adeudos") }
         BotonMenu(R.drawable.ic_alta_tienda, "Alta de tienda") { ir("altaTienda") }
-        BotonMenu(R.drawable.ic_pedidos, "Pedidos (${e.pedidos.size})") { ir("pedidos") }
+        BotonMenu(R.drawable.ic_pedidos, "Pedidos (${e.pedidos.count { !it.cancelado }})") { ir("pedidos") }
         BotonMenu(R.drawable.ic_precios, "Precios y rendimientos") { ir("catalogo") }
         BotonMenu(R.drawable.ic_qr, "Códigos QR") { ir("qr/TORTILLERIA") }
         BotonMenu(R.drawable.ic_personal, "Personal y accesos") { ir("personal/TORTILLERIA") }

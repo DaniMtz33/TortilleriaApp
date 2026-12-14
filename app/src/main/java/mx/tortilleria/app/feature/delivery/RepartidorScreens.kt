@@ -60,7 +60,7 @@ fun MenuRepartidor(vm: PrototipoViewModel, ir: (String) -> Unit, atras: () -> Un
             }
             BotonMenu(R.drawable.ic_escanear, "Escanear salida") { conQr { vm.salidaRepartidor() } }
             BotonMenu(R.drawable.ic_carga, "Mi carga") { ir("miCarga") }
-            BotonMenu(R.drawable.ic_pedidos, "Pedidos (${e.pedidos.size})") { ir("pedidos") }
+            BotonMenu(R.drawable.ic_pedidos, "Pedidos (${e.pedidos.count { !it.cancelado }})") { ir("pedidos") }
             BotonMenu(R.drawable.ic_escanear, "Escanear tienda", activo = e.viajes.any { it.confirmado } && e.cierreRuta == null) { ir("escanear") }
             if (!e.cargaConfirmada) Text("Te falta confirmar carga en Mi carga.")
             BotonMenu(R.drawable.ic_gastos, "Gastos") { ir("gastosRuta") }

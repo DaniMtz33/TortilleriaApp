@@ -82,7 +82,14 @@ data class Solicitud(
     val porRepartidor: Boolean = false,
 )
 
-data class Pedido(val tiendaId: Int, val gramos: Long, val fecha: String, val hora: String)
+data class Pedido(
+    val tiendaId: Int,
+    val gramos: Long,
+    val fecha: String,
+    val hora: String,
+    val id: String = "",
+    val cancelado: Boolean = false,
+)
 
 enum class FormaPago(val texto: String) {
     EFECTIVO("Efectivo"),

@@ -53,7 +53,7 @@ fun MenuEncargado(vm: PrototipoViewModel, ir: (String) -> Unit, atras: () -> Uni
             ProduccionYCorte(vm)
             BotonMenu(R.drawable.ic_maiz, "Insumos") { ir("insumos") }
             BotonMenu(R.drawable.ic_carga, "Carga a reparto") { ir("carga") }
-            BotonMenu(R.drawable.ic_pedidos, "Pedidos (${e.pedidos.size})") { ir("pedidos") }
+            BotonMenu(R.drawable.ic_pedidos, "Pedidos (${e.pedidos.count { !it.cancelado }})") { ir("pedidos") }
             BotonMenu(R.drawable.ic_gastos, "Gastos y fondo") { ir("gastos") }
         }
     }

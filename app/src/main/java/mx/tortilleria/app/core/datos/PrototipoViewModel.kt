@@ -135,6 +135,7 @@ interface Nube {
     fun hacerCorte(datos: Corte)
     fun altaTienda(id: Int, nombre: String, telefono: String, precio: Long)
     fun pedir(pedido: Pedido)
+    fun cambiarPedido(pedido: Pedido)
     /** Turno de quien usa este teléfono; la entrada abre uno nuevo. */
     fun marcarEntrada(hora: String)
     fun marcarSalida(hora: String)
@@ -706,12 +707,21 @@ class PrototipoViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun pedir(tiendaId: Int, gramos: Long, fecha: String, hora: String) {
-        val pedido = Pedido(tiendaId, gramos, fecha, hora)
+        val pedido = Pedido(tiendaId, gramos, fecha, hora, id = java.util.UUID.randomUUID().toString())
         nube?.let {
             it.pedir(pedido)
             return
         }
         estado = estado.copy(pedidos = estado.pedidos + pedido)
+    }
+
+    /** Cambiar o cancelar: se guarda el mismo pedido con lo nuevo (RF-41). */
+    fun cambiarPedido(pedido: Pedido) {
+        nube?.let {
+            it.cambiarPedido(pedido)
+            return
+        }
+        estado = estado.copy(pedidos = estado.pedidos.map { if (it.id == pedido.id) pedido else it })
     }
 
     fun revisarPago(id: Int, nuevo: EstadoPago) {

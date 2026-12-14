@@ -28,6 +28,16 @@ class AvisosTest {
     }
 
     @Test
+    fun `cambiar o cancelar un pedido avisa a todos (RF-41)`() {
+        val pedido = mapOf<String, Any?>("gramos" to 15_000L, "fecha" to "2026-12-15", "hora" to "9:00")
+        for (rol in listOf(Rol.DUENO, Rol.ENCARGADO, Rol.REPARTIDOR, Rol.CLIENTE)) {
+            assertEquals(true, "cambiado" in Avisos.de(rol, "orders", pedido, nuevo = false)!!)
+            val cancelado = pedido + ("cancelado" to true)
+            assertEquals(true, "cancelado" in Avisos.de(rol, "orders", cancelado, nuevo = false)!!)
+        }
+    }
+
+    @Test
     fun `el cambio avisa al dueno y la respuesta a quien lo pidio`() {
         val pedido = mapOf<String, Any?>(
             "loadId" to "1", "anteriorG" to 40_000L, "nuevoG" to 35_000L, "motivo" to "conté mal",

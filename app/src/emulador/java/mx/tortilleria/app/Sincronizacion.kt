@@ -105,7 +105,10 @@ class Sincronizacion(
     }.getOrNull()
 
     private fun pedidoDe(d: DocumentSnapshot): Pedido? = runCatching {
-        Pedido(d.getString("storeId")!!.toInt(), d.getLong("gramos")!!, d.getString("fecha")!!, d.getString("hora")!!)
+        Pedido(
+            d.getString("storeId")!!.toInt(), d.getLong("gramos")!!, d.getString("fecha")!!, d.getString("hora")!!,
+            id = d.id, cancelado = d.getBoolean("cancelado") == true,
+        )
     }.getOrNull()
 
     override fun altaTienda(id: Int, nombre: String, telefono: String, precio: Long) =
@@ -120,6 +123,16 @@ class Sincronizacion(
                 mapOf(
                     "storeId" to pedido.tiendaId.toString(), "gramos" to pedido.gramos,
                     "fecha" to pedido.fecha, "hora" to pedido.hora, "userId" to uid,
+                ),
+            ),
+        )
+
+    override fun cambiarPedido(pedido: Pedido) =
+        vigilar(
+            negocio.collection("orders").document(pedido.id).update(
+                mapOf(
+                    "gramos" to pedido.gramos, "fecha" to pedido.fecha,
+                    "hora" to pedido.hora, "cancelado" to pedido.cancelado,
                 ),
             ),
         )
