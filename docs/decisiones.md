@@ -28,6 +28,7 @@
 | 2026-12-14 | Un mismo dueño puede tener tortillería y molino, con una sola cuenta (mismo PIN o mismo correo). | Aclarado por el responsable. | Responsable del proyecto |
 | 2026-12-14 | La sesión no se cierra sola. El repartidor también puede pedir cambiar su carga; la solicitud avisa al dueño y la respuesta a quien preguntó. | Pedido del responsable. | Responsable del proyecto |
 | 2026-12-14 | Piloto con Mauricio: tortillería, molino y pedidos sobre el proyecto real en plan Blaze. | Pedido del responsable. | Responsable del proyecto |
+| 2026-12-14 | Huella opcional para abrir la app sobre la sesión iniciada; se vuelve a pedir tras un minuto fuera. No sustituye al PIN ni identifica al empleado en un teléfono compartido. | Responsable del proyecto |
 
 ## Pendientes de la sección 17
 

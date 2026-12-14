@@ -1,5 +1,6 @@
 package mx.tortilleria.app
 
+import mx.tortilleria.app.core.ui.ConHuella
 import android.graphics.Color
 import android.os.Bundle
 import androidx.activity.ComponentActivity
@@ -81,6 +82,11 @@ open class MainActivity : ComponentActivity() {
         Personal(acceso, negocio, clientes, atras)
     }
 
+    /** Sale de la cuenta desde la pantalla de la huella. */
+    open fun cerrarSesionCompleta() {
+        ViewModelProvider(this)[AccesoViewModel::class.java].cerrarSesion()
+    }
+
     override fun onResume() {
         super.onResume()
         ViewModelProvider(this)[PrototipoViewModel::class.java].revisarFecha()
@@ -92,7 +98,10 @@ open class MainActivity : ComponentActivity() {
         // Iconos claros sobre la barra de color.
         enableEdgeToEdge(statusBarStyle = SystemBarStyle.dark(Color.TRANSPARENT))
         setContent {
-            TemaTortilleria { App(this) }
+            TemaTortilleria {
+                val acceso: AccesoViewModel = viewModel()
+                ConHuella(acceso.sesion != null, ::cerrarSesionCompleta) { App(this) }
+            }
         }
     }
 }

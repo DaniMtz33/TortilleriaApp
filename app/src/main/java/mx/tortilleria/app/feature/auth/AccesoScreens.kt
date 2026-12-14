@@ -1,5 +1,8 @@
 package mx.tortilleria.app.feature.auth
 
+import mx.tortilleria.app.core.ui.Huella
+import mx.tortilleria.app.core.ui.BotonHuella
+import androidx.compose.ui.platform.LocalContext
 import mx.tortilleria.app.R
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -71,6 +74,7 @@ fun Inicio(
     abrirMiPantalla: (Cuenta) -> Unit,
     borrarTodo: () -> Unit,
 ) {
+    val contexto = LocalContext.current
     var confirmarBorrado by rememberSaveable { mutableStateOf(false) }
     val cuenta = acceso.sesion
     Pantalla("Tlaxcalli") {
@@ -82,8 +86,10 @@ fun Inicio(
         } else {
             Portada("Hola, ${cuenta.nombre}", "${cuenta.rol.texto} · ${cuenta.negocio.texto}")
             BotonGrande("Entrar a mi pantalla") { abrirMiPantalla(cuenta) }
+            BotonHuella()
             BotonSecundario("Cerrar sesión") {
                 confirmarBorrado = false
+                Huella.activar(contexto, false)
                 acceso.cerrarSesion()
             }
             if (cuenta.rol == Rol.DUENO) {

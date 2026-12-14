@@ -1,5 +1,7 @@
 package mx.tortilleria.app
 
+import mx.tortilleria.app.core.ui.Huella
+import mx.tortilleria.app.core.ui.BotonHuella
 import mx.tortilleria.app.R
 import android.Manifest
 import android.os.Build
@@ -85,6 +87,13 @@ class ServidorActivity : MainActivity() {
         servidor.sincronizar(s.negocio, s.rol, s.cliente, datos, molino) { mensaje ->
             Toast.makeText(contexto, mensaje, Toast.LENGTH_LONG).show()
         }
+    }
+
+    override fun cerrarSesionCompleta() {
+        servidor.salir()
+        datos.desconectar()
+        molino.desconectar()
+        super.cerrarSesionCompleta()
     }
 
     @Composable
@@ -238,7 +247,9 @@ private fun Acceso(
             var falta by remember { mutableStateOf(servidor.faltaNombreDueno()) }
             val esDueno = cuenta.rol == Rol.DUENO
             val nombre = servidor.nombreDueno().takeIf { esDueno && !falta } ?: cuenta.nombre
+            val contexto = LocalContext.current
             val cerrarSesion = {
+                Huella.activar(contexto, false)
                 servidor.salir()
                 datos.desconectar()
                 molino.desconectar()
@@ -278,6 +289,7 @@ private fun Acceso(
                 }
                 if (red.error.isNotEmpty()) Aviso(red.error)
             }
+            BotonHuella()
             BotonSecundario("Cerrar sesión") { cerrarSesion() }
         }
 
@@ -305,7 +317,8 @@ private fun Acceso(
             if (persona == null) {
                 atras()
             } else {
-                Pantalla(persona.nombre, atras) {
+                // Con una sola cuenta no hace falta decir de quién es.
+                Pantalla(if (servidor.conocidas().size == 1) "Tu PIN" else persona.nombre, atras) {
                     var pin by remember { mutableStateOf("") }
                     CampoClave("Tu PIN", pin, true) { pin = it }
                     if (red.error.isNotEmpty()) Aviso(red.error)
@@ -318,11 +331,22 @@ private fun Acceso(
             }
         }
 
-        else -> Pantalla("Tlaxcalli") {
-            Portada("Tlaxcalli", if (BuildConfig.EMULADOR) "Versión de prueba con servidor." else "Tu tortillería y tu molino.")
+        // Teléfono compartido: cada quien elige la suya.
+        paso == "cuentas" -> Pantalla("¿Quién eres?", atras) {
             servidor.conocidas().forEach {
                 BotonMenu(R.drawable.ic_persona, "${it.nombre} · ${it.rol.texto} · ${negocioDe(it.negocio).texto}") {
                     paso = "pin:${it.negocio}:${it.uid}"
+                }
+            }
+        }
+
+        else -> Pantalla("Tlaxcalli") {
+            Portada("Tlaxcalli", if (BuildConfig.EMULADOR) "Versión de prueba con servidor." else "Tu tortillería y tu molino.")
+            // Los nombres no se enseñan en la primera pantalla.
+            val conocidas = servidor.conocidas()
+            if (conocidas.isNotEmpty()) {
+                BotonMenu(R.drawable.ic_persona, "Entrar con mi PIN") {
+                    paso = conocidas.singleOrNull()?.let { "pin:${it.negocio}:${it.uid}" } ?: "cuentas"
                 }
             }
             BotonMenu(R.drawable.ic_dueno, "Soy el dueño") { paso = "dueno" }
