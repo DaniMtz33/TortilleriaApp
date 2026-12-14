@@ -1,5 +1,7 @@
 package mx.tortilleria.app.feature.delivery
 
+import mx.tortilleria.app.core.seguridad.Negocio
+import mx.tortilleria.app.core.qr.EscanearCliente
 import mx.tortilleria.app.R
 import mx.tortilleria.app.feature.branch.PedirCambio
 import mx.tortilleria.app.core.ui.TurnoTerminado
@@ -86,6 +88,10 @@ fun MiCarga(vm: PrototipoViewModel, atras: () -> Unit) {
 
 @Composable
 fun EscanearTienda(vm: PrototipoViewModel, elegir: (Int) -> Unit, atras: () -> Unit) {
+    if (vm.calcomanias.enServidor) {
+        EscanearCliente("Escanear tienda", Negocio.TORTILLERIA.name, "tienda", vm.calcomanias, elegir, atras)
+        return
+    }
     Pantalla("Escanear tienda", atras) {
         Text("Simulado: toca la tienda como si escanearas su calcomanía.")
         vm.estado.tiendas.forEach { tienda -> BotonMenu(R.drawable.ic_tienda, tienda.nombre) { elegir(tienda.id) } }

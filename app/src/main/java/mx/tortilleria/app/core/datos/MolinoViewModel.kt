@@ -1,5 +1,6 @@
 package mx.tortilleria.app.core.datos
 
+import mx.tortilleria.app.core.qr.Calcomanias
 import android.app.Application
 import android.content.Context
 import androidx.compose.runtime.getValue
@@ -215,6 +216,7 @@ class MolinoViewModel(app: Application) : AndroidViewModel(app) {
 
     var nube: NubeMolino? = null
         private set
+    val calcomanias = Calcomanias()
 
     init {
         revisarFecha()
@@ -233,6 +235,7 @@ class MolinoViewModel(app: Application) : AndroidViewModel(app) {
     fun desconectar() {
         if (nube == null) return
         nube = null
+        calcomanias.quitar()
         estado = leer()
     }
 

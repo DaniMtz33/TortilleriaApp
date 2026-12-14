@@ -70,6 +70,9 @@ class Sincronizacion(
             escucharGastos(rol)
             escucharTurnos(rol)
         }
+        if (rol == Rol.DUENO || rol == Rol.REPARTIDOR) {
+            escuchas += escucharCalcomanias(negocio, datos.calcomanias, alFallar)
+        }
         if (rol == Rol.DUENO || rol == Rol.ENCARGADO) escucharProduccion()
         if (rol != Rol.ENCARGADO) escucharVentas(rol, cliente)
     }

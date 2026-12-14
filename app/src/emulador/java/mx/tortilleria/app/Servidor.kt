@@ -108,6 +108,11 @@ class Servidor private constructor(private val contexto: Context) {
     /** Las cuentas de antes no tienen nombre, o lo tienen sin separar. */
     fun faltaNombreDueno(): Boolean = '|' !in auth.currentUser?.displayName.orEmpty()
 
+    /** El nombre pudo guardarse desde otro teléfono. Sin conexión se queda con lo que había. */
+    suspend fun refrescarCuenta() {
+        runCatching { auth.currentUser?.reload()?.esperar() }
+    }
+
     suspend fun guardarNombreDueno(nombre: String) {
         auth.currentUser!!.updateProfile(UserProfileChangeRequest.Builder().setDisplayName(nombre).build())
             .esperar()
@@ -240,7 +245,6 @@ class Servidor private constructor(private val contexto: Context) {
         }
     }
 
-    val escuchando get() = enLinea != null
 
     companion object {
         private var conectado = false

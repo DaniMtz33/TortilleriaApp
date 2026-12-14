@@ -1,5 +1,7 @@
 package mx.tortilleria.app.feature.mill
 
+import mx.tortilleria.app.core.seguridad.Negocio
+import mx.tortilleria.app.core.qr.EscanearCliente
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -324,6 +326,10 @@ private fun Carga(vm: MolinoViewModel, atras: () -> Unit) {
 
 @Composable
 private fun EscanearTortilleria(vm: MolinoViewModel, elegir: (Int) -> Unit, atras: () -> Unit) {
+    if (vm.calcomanias.enServidor) {
+        EscanearCliente("Escanear tortillería", Negocio.MOLINO.name, "tortilleria", vm.calcomanias, elegir, atras)
+        return
+    }
     Pantalla("Escanear tortillería", atras) {
         Text("En la app real se escanea el QR. Aquí, toca la tortillería.")
         vm.estado.clientes.forEach { cliente -> BotonMenu(R.drawable.ic_tortilleria, cliente.nombre) { elegir(cliente.id) } }

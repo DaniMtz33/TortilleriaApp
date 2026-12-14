@@ -1,5 +1,6 @@
 package mx.tortilleria.app.core.datos
 
+import mx.tortilleria.app.core.qr.Calcomanias
 import mx.tortilleria.app.core.calculo.Turno
 import mx.tortilleria.app.core.calculo.Turnos
 import mx.tortilleria.app.core.modelo.DetalleGasto
@@ -141,6 +142,7 @@ interface Nube {
 
 class PrototipoViewModel(app: Application) : AndroidViewModel(app) {
     var nube: Nube? = null
+    val calcomanias = Calcomanias()
 
     private var entregasServidor = emptyList<EntregaFechada>()
     private var pagosServidor = emptyList<PagoJunto>()
@@ -238,6 +240,7 @@ class PrototipoViewModel(app: Application) : AndroidViewModel(app) {
     fun desconectar() {
         if (nube == null) return
         nube = null
+        calcomanias.quitar()
         corteServidor = null
         entregasServidor = emptyList()
         pagosServidor = emptyList()

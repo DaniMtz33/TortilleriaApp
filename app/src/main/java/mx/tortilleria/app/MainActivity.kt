@@ -181,7 +181,7 @@ private fun App(actividad: MainActivity) {
             val tipo = it.arguments!!.getString("tipo")
             val id = it.arguments!!.getInt("id")
             val punto = puntosQr(negocio).firstOrNull { p -> p.tipo == tipo && p.id == id } ?: return@composable
-            VerQr(acceso, negocio, punto, atras)
+            VerQr(acceso, negocio, punto, if (negocio == Negocio.MOLINO) molino.calcomanias else vm.calcomanias, atras)
         }
 
         rutasMolino(molino, ir, atras) { nav.popBackStack(it, inclusive = false) }

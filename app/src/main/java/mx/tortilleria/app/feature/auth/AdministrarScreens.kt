@@ -1,5 +1,9 @@
 package mx.tortilleria.app.feature.auth
 
+import mx.tortilleria.app.core.seguridad.fichaQr
+import mx.tortilleria.app.core.qr.Calcomanias
+import mx.tortilleria.app.core.calculo.textoQr
+import androidx.compose.runtime.LaunchedEffect
 import mx.tortilleria.app.R
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -84,12 +88,25 @@ fun ListaQr(puntos: List<PuntoQr>, abrir: (PuntoQr) -> Unit, atras: () -> Unit) 
 }
 
 @Composable
-fun VerQr(acceso: AccesoViewModel, negocio: Negocio, punto: PuntoQr, atras: () -> Unit) {
+fun VerQr(acceso: AccesoViewModel, negocio: Negocio, punto: PuntoQr, calcomanias: Calcomanias, atras: () -> Unit) {
     val contexto = LocalContext.current
     var confirmar by rememberSaveable { mutableStateOf(false) }
-    val texto = acceso.textoQr(negocio, punto.tipo, punto.id)
-    val imagen = remember(texto, punto.titulo) { imagenQr(texto, punto.titulo) }
+    // La del local se queda en el teléfono; las de clientes van al servidor para que las lea el repartidor.
+    val compartida = punto.tipo != "local" && calcomanias.enServidor
+    val texto = if (compartida) {
+        calcomanias.fichas[punto.id]?.let { textoQr(negocio.name, punto.tipo, punto.id, it) }
+    } else {
+        acceso.textoQr(negocio, punto.tipo, punto.id)
+    }
+    if (compartida && calcomanias.alDia && texto == null) {
+        LaunchedEffect(punto.id) { calcomanias.guardar?.invoke(punto.id, fichaQr()) }
+    }
     Pantalla(punto.titulo, atras) {
+        if (texto == null) {
+            Text("Preparando el código. La primera vez hace falta internet.")
+            return@Pantalla
+        }
+        val imagen = remember(texto, punto.titulo) { imagenQr(texto, punto.titulo) }
         Image(imagen.asImageBitmap(), contentDescription = "Código QR de ${punto.titulo}", Modifier.fillMaxWidth())
         BotonGrande("Compartir o imprimir") { compartirQr(contexto, imagen, punto.titulo) }
         if (!confirmar) {
@@ -97,7 +114,8 @@ fun VerQr(acceso: AccesoViewModel, negocio: Negocio, punto: PuntoQr, atras: () -
         } else {
             Text("La calcomanía anterior dejará de servir. ¿Cambiarlo?")
             BotonSecundario("Sí, cambiar") {
-                acceso.cambiarQr(negocio, punto.tipo, punto.id)
+                if (compartida) calcomanias.guardar?.invoke(punto.id, fichaQr())
+                else acceso.cambiarQr(negocio, punto.tipo, punto.id)
                 confirmar = false
             }
             BotonSecundario("No") { confirmar = false }

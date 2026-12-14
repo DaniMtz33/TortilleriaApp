@@ -67,7 +67,8 @@ class ServidorActivity : MainActivity() {
         val acceso = ViewModelProvider(this)[AccesoViewModel::class.java]
         ServidorActivity.negocio = s.negocio
         acceso.entrarDesdeServidor(Cuenta(0, negocioDe(s.negocio), s.rol, s.nombre, s.cliente))
-        if (!servidor.escuchando) sincronizar(s)
+        // Si Android destruyó la pantalla, los datos son nuevos aunque el servidor siga escuchando a los de antes.
+        if (datos.nube == null && molino.nube == null) sincronizar(s)
         lifecycleScope.launch {
             if (!servidor.sigueActivo(s)) {
                 servidor.salir()
@@ -237,6 +238,19 @@ private fun Acceso(
             var falta by remember { mutableStateOf(servidor.faltaNombreDueno()) }
             val esDueno = cuenta.rol == Rol.DUENO
             val nombre = servidor.nombreDueno().takeIf { esDueno && !falta } ?: cuenta.nombre
+            val cerrarSesion = {
+                servidor.salir()
+                datos.desconectar()
+                molino.desconectar()
+                acceso.cerrarSesion()
+                atras()
+            }
+            LaunchedEffect(Unit) {
+                if (esDueno && falta) {
+                    servidor.refrescarCuenta()
+                    falta = servidor.faltaNombreDueno()
+                }
+            }
             // Se pregunta una sola vez.
             if (esDueno && falta) {
                 Portada("¿Cómo te llamas?", "Así te saluda la app.")
@@ -248,6 +262,7 @@ private fun Acceso(
                         falta = servidor.faltaNombreDueno()
                     }
                 }
+                BotonSecundario("Cerrar sesión") { cerrarSesion() }
                 return@Pantalla
             }
             Portada("Hola, $nombre", "${cuenta.rol.texto} · ${cuenta.negocio.texto}")
@@ -263,13 +278,7 @@ private fun Acceso(
                 }
                 if (red.error.isNotEmpty()) Aviso(red.error)
             }
-            BotonSecundario("Cerrar sesión") {
-                servidor.salir()
-                datos.desconectar()
-                molino.desconectar()
-                acceso.cerrarSesion()
-                atras()
-            }
+            BotonSecundario("Cerrar sesión") { cerrarSesion() }
         }
 
         paso == "dueno" -> EntradaDueno(servidor, red, atras) { id, nueva ->

@@ -1,5 +1,6 @@
 package mx.tortilleria.app.core.datos
 
+import mx.tortilleria.app.core.calculo.textoQr
 import android.app.Application
 import android.content.Context
 import androidx.compose.runtime.getValue
@@ -106,7 +107,7 @@ class AccesoViewModel(app: Application) : AndroidViewModel(app) {
         val clave = "qr:${negocio.name}:$tipo:$id"
         val ficha = memoria.getString(clave, null)
             ?: fichaQr().also { memoria.edit().putString(clave, it).apply() }
-        return "TORT1:${negocio.name}:$tipo:$id:$ficha"
+        return textoQr(negocio.name, tipo, id, ficha)
     }
 
     /** La calcomanía anterior queda anulada (RF-21). */

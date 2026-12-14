@@ -50,7 +50,16 @@ class SincronizacionMolino(
 
     private val alFallarEnvio = alFallar
 
-    override fun cerrar() = escucha.remove()
+    private val escuchaQr = if (rol == Rol.DUENO || rol == Rol.REPARTIDOR) {
+        escucharCalcomanias(negocio, datos.calcomanias, alFallar)
+    } else {
+        null
+    }
+
+    override fun cerrar() {
+        escucha.remove()
+        escuchaQr?.remove()
+    }
 
     @Suppress("UNCHECKED_CAST")
     private fun eventoDe(d: DocumentSnapshot): EventoMolino? = runCatching {
