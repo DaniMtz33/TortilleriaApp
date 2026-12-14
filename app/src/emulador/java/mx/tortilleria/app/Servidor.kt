@@ -101,10 +101,9 @@ class Servidor private constructor(private val contexto: Context) {
 
     /**
      * El nombre del dueño vive en su cuenta, así es el mismo en cualquier teléfono.
-     * Se guarda como "nombres|paterno|materno" para no perder dónde empieza cada parte.
+     * Se guarda como "nombres|paterno|materno"; para saludar se usan solo los nombres.
      */
-    fun nombreDueno(): String =
-        auth.currentUser?.displayName.orEmpty().split('|').filter { it.isNotEmpty() }.joinToString(" ")
+    fun nombreDueno(): String = auth.currentUser?.displayName.orEmpty().substringBefore('|')
 
     /** Las cuentas de antes no tienen nombre, o lo tienen sin separar. */
     fun faltaNombreDueno(): Boolean = '|' !in auth.currentUser?.displayName.orEmpty()
