@@ -1,5 +1,7 @@
 package mx.tortilleria.app.feature.branch
 
+import mx.tortilleria.app.core.seguridad.Negocio
+import mx.tortilleria.app.core.qr.conQrDelLocal
 import mx.tortilleria.app.R
 import mx.tortilleria.app.core.ui.TurnoTerminado
 import mx.tortilleria.app.core.ui.RenglonGasto
@@ -34,19 +36,20 @@ import mx.tortilleria.app.core.ui.pesos
 
 @Composable
 fun MenuEncargado(vm: PrototipoViewModel, ir: (String) -> Unit, atras: () -> Unit) {
+    val conQr = conQrDelLocal(Negocio.TORTILLERIA.name, vm.calcomaniaLocal)
     val e = vm.estado
     Pantalla("Encargado", atras) {
         if (e.entradaEncargado == null) {
             Text("Primero escanea el QR del local.")
-            BotonMenu(R.drawable.ic_escanear, "Escanear entrada") { vm.entradaEncargado() }
+            BotonMenu(R.drawable.ic_escanear, "Escanear entrada") { conQr { vm.entradaEncargado() } }
         } else {
             Dato("Entrada", e.entradaEncargado)
             if (e.salidaEncargado != null) {
                 Dato("Salida", e.salidaEncargado)
-                TurnoTerminado { vm.continuarTurno(QuienGasta.ENCARGADO) }
+                TurnoTerminado { conQr { vm.continuarTurno(QuienGasta.ENCARGADO) } }
                 return@Pantalla
             }
-            BotonMenu(R.drawable.ic_escanear, "Escanear salida") { vm.salidaEncargado() }
+            BotonMenu(R.drawable.ic_escanear, "Escanear salida") { conQr { vm.salidaEncargado() } }
             ProduccionYCorte(vm)
             BotonMenu(R.drawable.ic_maiz, "Insumos") { ir("insumos") }
             BotonMenu(R.drawable.ic_carga, "Carga a reparto") { ir("carga") }

@@ -22,3 +22,17 @@ fun escucharCalcomanias(negocio: DocumentReference, destino: Calcomanias, alFall
         if (!resultado.metadata.isFromCache) destino.alDia = true
     }
 }
+
+/** La del local la leen el encargado y el repartidor para marcar entrada y salida (RF-04). */
+fun escucharQrLocal(negocio: DocumentReference, destino: Calcomanias, alFallar: (String) -> Unit): ListenerRegistration {
+    val doc = negocio.collection("config").document("local")
+    destino.guardar = { _, ficha ->
+        doc.set(mapOf("ficha" to ficha)).addOnFailureListener { alFallar("El servidor no aceptó el cambio.") }
+    }
+    return doc.addSnapshotListener(MetadataChanges.INCLUDE) { d, error ->
+        if (error != null) alFallar("El servidor no aceptó el cambio.")
+        if (d == null) return@addSnapshotListener
+        destino.fichas = d.getString("ficha")?.let { mapOf(0 to it) } ?: emptyMap()
+        if (!d.metadata.isFromCache) destino.alDia = true
+    }
+}

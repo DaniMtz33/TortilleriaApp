@@ -217,6 +217,7 @@ class MolinoViewModel(app: Application) : AndroidViewModel(app) {
     var nube: NubeMolino? = null
         private set
     val calcomanias = Calcomanias()
+    val calcomaniaLocal = Calcomanias()
 
     init {
         revisarFecha()
@@ -236,6 +237,7 @@ class MolinoViewModel(app: Application) : AndroidViewModel(app) {
         if (nube == null) return
         nube = null
         calcomanias.quitar()
+        calcomaniaLocal.quitar()
         estado = leer()
     }
 

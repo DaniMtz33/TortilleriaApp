@@ -143,6 +143,7 @@ interface Nube {
 class PrototipoViewModel(app: Application) : AndroidViewModel(app) {
     var nube: Nube? = null
     val calcomanias = Calcomanias()
+    val calcomaniaLocal = Calcomanias()
 
     private var entregasServidor = emptyList<EntregaFechada>()
     private var pagosServidor = emptyList<PagoJunto>()
@@ -250,6 +251,7 @@ class PrototipoViewModel(app: Application) : AndroidViewModel(app) {
         if (nube == null) return
         nube = null
         calcomanias.quitar()
+        calcomaniaLocal.quitar()
         corteServidor = null
         entregasServidor = emptyList()
         pagosServidor = emptyList()

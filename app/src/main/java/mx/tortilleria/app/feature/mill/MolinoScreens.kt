@@ -1,5 +1,6 @@
 package mx.tortilleria.app.feature.mill
 
+import mx.tortilleria.app.core.qr.conQrDelLocal
 import mx.tortilleria.app.core.seguridad.Negocio
 import mx.tortilleria.app.core.qr.EscanearCliente
 import androidx.compose.material3.Text
@@ -87,20 +88,21 @@ fun NavGraphBuilder.rutasMolino(
 
 @Composable
 private fun Encargado(vm: MolinoViewModel, ir: (String) -> Unit, atras: () -> Unit) {
+    val conQr = conQrDelLocal(Negocio.MOLINO.name, vm.calcomaniaLocal)
     val e = vm.estado
     Pantalla("Encargado del molino", atras) {
         if (e.entradaEncargado == null) {
             Text("Primero escanea el QR del molino.")
-            BotonMenu(R.drawable.ic_escanear, "Escanear entrada") { vm.escanearEntrada(QuienGasta.ENCARGADO) }
+            BotonMenu(R.drawable.ic_escanear, "Escanear entrada") { conQr { vm.escanearEntrada(QuienGasta.ENCARGADO) } }
             return@Pantalla
         }
         Dato("Entrada", e.entradaEncargado)
         if (e.salidaEncargado != null) {
             Dato("Salida", e.salidaEncargado)
-            TurnoTerminado { vm.continuarTurno(QuienGasta.ENCARGADO) }
+            TurnoTerminado { conQr { vm.continuarTurno(QuienGasta.ENCARGADO) } }
             return@Pantalla
         }
-        BotonMenu(R.drawable.ic_escanear, "Escanear salida") { vm.escanearSalida(QuienGasta.ENCARGADO) }
+        BotonMenu(R.drawable.ic_escanear, "Escanear salida") { conQr { vm.escanearSalida(QuienGasta.ENCARGADO) } }
         e.cargas.filter { !it.confirmada }.forEach { carga ->
             Tarjeta("¿Se lleva esto el repartidor? (${carga.hora})") {
                 Dato("Masa", bultos(carga.gramos))
@@ -270,20 +272,21 @@ private fun Gastos(vm: MolinoViewModel, quien: QuienGasta, categorias: List<Cate
 
 @Composable
 private fun Repartidor(vm: MolinoViewModel, ir: (String) -> Unit, atras: () -> Unit) {
+    val conQr = conQrDelLocal(Negocio.MOLINO.name, vm.calcomaniaLocal)
     val e = vm.estado
     Pantalla("Repartidor de masa", atras) {
         if (e.entradaRepartidor == null) {
             Text("Primero escanea el QR del molino.")
-            BotonMenu(R.drawable.ic_escanear, "Escanear entrada") { vm.escanearEntrada(QuienGasta.REPARTIDOR) }
+            BotonMenu(R.drawable.ic_escanear, "Escanear entrada") { conQr { vm.escanearEntrada(QuienGasta.REPARTIDOR) } }
             return@Pantalla
         }
         Dato("Entrada", e.entradaRepartidor)
         if (e.salidaRepartidor != null) {
             Dato("Salida", e.salidaRepartidor)
-            TurnoTerminado { vm.continuarTurno(QuienGasta.REPARTIDOR) }
+            TurnoTerminado { conQr { vm.continuarTurno(QuienGasta.REPARTIDOR) } }
             return@Pantalla
         }
-        BotonMenu(R.drawable.ic_escanear, "Escanear salida") { vm.escanearSalida(QuienGasta.REPARTIDOR) }
+        BotonMenu(R.drawable.ic_escanear, "Escanear salida") { conQr { vm.escanearSalida(QuienGasta.REPARTIDOR) } }
         Dato("Llevas cargado", bultos(e.cargadaG))
         Dato("Has dejado", bultos(e.dejadaG))
         Dato("Harina que llevas", e.nombrar(e.harinaQueLleva))

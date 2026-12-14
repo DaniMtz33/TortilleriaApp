@@ -1,5 +1,6 @@
 package mx.tortilleria.app.feature.delivery
 
+import mx.tortilleria.app.core.qr.conQrDelLocal
 import mx.tortilleria.app.core.seguridad.Negocio
 import mx.tortilleria.app.core.qr.EscanearCliente
 import mx.tortilleria.app.R
@@ -44,19 +45,20 @@ private enum class Pago(val texto: String) { PAGADO("Pagado"), DEBE("A deber"), 
 
 @Composable
 fun MenuRepartidor(vm: PrototipoViewModel, ir: (String) -> Unit, atras: () -> Unit) {
+    val conQr = conQrDelLocal(Negocio.TORTILLERIA.name, vm.calcomaniaLocal)
     val e = vm.estado
     Pantalla("Repartidor", atras) {
         if (e.entradaRepartidor == null) {
             Text("Primero escanea el QR del local.")
-            BotonMenu(R.drawable.ic_escanear, "Escanear entrada") { vm.entradaRepartidor() }
+            BotonMenu(R.drawable.ic_escanear, "Escanear entrada") { conQr { vm.entradaRepartidor() } }
         } else {
             Dato("Entrada", e.entradaRepartidor)
             if (e.salidaRepartidor != null) {
                 Dato("Salida", e.salidaRepartidor)
-                TurnoTerminado { vm.continuarTurno(QuienGasta.REPARTIDOR) }
+                TurnoTerminado { conQr { vm.continuarTurno(QuienGasta.REPARTIDOR) } }
                 return@Pantalla
             }
-            BotonMenu(R.drawable.ic_escanear, "Escanear salida") { vm.salidaRepartidor() }
+            BotonMenu(R.drawable.ic_escanear, "Escanear salida") { conQr { vm.salidaRepartidor() } }
             BotonMenu(R.drawable.ic_carga, "Mi carga") { ir("miCarga") }
             BotonMenu(R.drawable.ic_pedidos, "Pedidos (${e.pedidos.size})") { ir("pedidos") }
             BotonMenu(R.drawable.ic_escanear, "Escanear tienda", activo = e.viajes.any { it.confirmado } && e.cierreRuta == null) { ir("escanear") }

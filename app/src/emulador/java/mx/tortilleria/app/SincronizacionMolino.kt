@@ -56,7 +56,14 @@ class SincronizacionMolino(
         null
     }
 
+    private val escuchaLocal = if (rol != Rol.CLIENTE) {
+        escucharQrLocal(negocio, datos.calcomaniaLocal, alFallar)
+    } else {
+        null
+    }
+
     override fun cerrar() {
+        escuchaLocal?.remove()
         escucha.remove()
         escuchaQr?.remove()
     }

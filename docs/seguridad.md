@@ -78,7 +78,7 @@ En la versión con servidor llegan como notificación: solicitudes de cambio (al
 
 Proyecto `tlaxcalli-f2d8d`, plan Blaze con alerta de 100 MXN, base en `us-central1`.
 
-- **Se comparten entre teléfonos:** además de lo anterior, turnos (`shifts`), calcomanías de clientes (`stickers`), tiendas, pedidos y todo el molino (incluidos sus turnos). En el molino cada acción es un registro que no se cambia ni se borra (`molinoEvents`).
+- **Se comparten entre teléfonos:** además de lo anterior, turnos (`shifts`), calcomanías de clientes (`stickers`), el QR del local (`config/local`), tiendas, pedidos y todo el molino (incluidos sus turnos). En el molino cada acción es un registro que no se cambia ni se borra (`molinoEvents`).
 - **No se comparten todavía:** fotos de las notas, y cambiar o cancelar pedidos.
 - **El corte del molino lo calcula el teléfono del encargado**, no el servidor.
 - El escaneo de QR sigue simulado.

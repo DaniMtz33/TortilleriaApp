@@ -91,8 +91,8 @@ fun ListaQr(puntos: List<PuntoQr>, abrir: (PuntoQr) -> Unit, atras: () -> Unit) 
 fun VerQr(acceso: AccesoViewModel, negocio: Negocio, punto: PuntoQr, calcomanias: Calcomanias, atras: () -> Unit) {
     val contexto = LocalContext.current
     var confirmar by rememberSaveable { mutableStateOf(false) }
-    // La del local se queda en el teléfono; las de clientes van al servidor para que las lea el repartidor.
-    val compartida = punto.tipo != "local" && calcomanias.enServidor
+    // Con servidor se comparte, para que la lea el teléfono de otra persona.
+    val compartida = calcomanias.enServidor
     val texto = if (compartida) {
         calcomanias.fichas[punto.id]?.let { textoQr(negocio.name, punto.tipo, punto.id, it) }
     } else {

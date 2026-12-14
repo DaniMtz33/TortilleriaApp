@@ -7,6 +7,13 @@ import org.junit.Assert.assertNull
 import org.junit.Test
 
 class LecturaQrTest {
+    @Test
+    fun `el QR del local sirve para la entrada y el de una tienda no (RF-04)`() {
+        val local = mapOf(0 to "xyz")
+        assertEquals(0, clienteDelQr(textoQr("TORTILLERIA", "local", 0, "xyz"), "TORTILLERIA", "local", local))
+        assertNull(clienteDelQr(textoQr("TORTILLERIA", "tienda", 7, "abc"), "TORTILLERIA", "local", local))
+    }
+
     private val fichas = mapOf(7 to "abc")
 
     private fun leer(texto: String) = clienteDelQr(texto, "TORTILLERIA", "tienda", fichas)

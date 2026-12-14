@@ -69,6 +69,7 @@ class Sincronizacion(
             escucharCargas(rol)
             escucharGastos(rol)
             escucharTurnos(rol)
+            escuchas += escucharQrLocal(negocio, datos.calcomaniaLocal, alFallar)
         }
         if (rol == Rol.DUENO) escucharAccesosDeTiendas()
         if (rol == Rol.DUENO || rol == Rol.REPARTIDOR) {
