@@ -229,6 +229,17 @@ test('el repartidor pide cambios de su carga y solo ve los suyos', async () => {
   assert.equal(await leer(repartidor, `${N}/changeRequests/s1`), NO);
 });
 
+test('en el molino cada rol anota solo lo suyo', async () => {
+  const ev = (tipo, userId, clienteId = '') => ({ tipo, userId, clienteId, datos: {} });
+  assert.equal(await crear(repartidor, `${N}/molinoEvents`, 'm1', ev('dejar', 'rep', 't1')), SI);
+  assert.equal(await crear(repartidor, `${N}/molinoEvents`, 'm2', ev('precioCliente', 'rep', 't1')), NO);
+  assert.equal(await crear(tienda, `${N}/molinoEvents`, 'm3', ev('confirmarEntrega', 'tie', 't1')), SI);
+  assert.equal(await crear(tienda, `${N}/molinoEvents`, 'm4', ev('confirmarEntrega', 'tie', 't2')), NO);
+  assert.equal(await crear(tienda, `${N}/molinoEvents`, 'm5', ev('dejar', 'tie', 't1')), NO);
+  assert.equal(await leer(tienda, `${N}/molinoEvents/m1`), SI);
+  assert.equal(await cambiar(repartidor, `${N}/molinoEvents/m1`, { tipo: 'corte' }), NO);
+});
+
 test('la jornada lleva la hora del servidor y es de cada quien', async () => {
   assert.equal(await crear(encargado, `${N}/shifts`, 'j0', { userId: 'enc', horaServidor: 'ayer' }), NO);
   assert.equal(await crearConHora(encargado, `${N}/shifts/j1`, { userId: 'rep' }, 'horaServidor'), NO);

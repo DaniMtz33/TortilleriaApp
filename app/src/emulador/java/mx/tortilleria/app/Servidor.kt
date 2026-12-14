@@ -11,6 +11,7 @@ import com.google.firebase.functions.FirebaseFunctions
 import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
 import kotlin.coroutines.suspendCoroutine
+import mx.tortilleria.app.core.datos.MolinoViewModel
 import mx.tortilleria.app.core.datos.PrototipoViewModel
 import mx.tortilleria.app.core.seguridad.Negocio
 import mx.tortilleria.app.core.seguridad.Rol
@@ -38,14 +39,14 @@ private suspend fun <T> Task<T>.esperar(): T = suspendCoroutine { sigue ->
 
 fun negocioDe(id: String) = if (id.startsWith("molino-")) Negocio.MOLINO else Negocio.TORTILLERIA
 
-/** Todo lo que se le pide al servidor. Con datos de mentira: no hay proyecto real en Google. */
+/** Todo lo que se le pide al servidor. La versión de prueba usa los emuladores; la del piloto, el proyecto real. */
 class Servidor private constructor(private val contexto: Context) {
     private val app = FirebaseApp.getApps(contexto).firstOrNull() ?: FirebaseApp.initializeApp(
         contexto.applicationContext,
         FirebaseOptions.Builder()
-            .setProjectId("demo-tortilleria")
-            .setApplicationId("1:1:android:1")
-            .setApiKey("A".repeat(39))
+            .setProjectId(if (BuildConfig.EMULADOR) "demo-tortilleria" else BuildConfig.FIREBASE_PROYECTO)
+            .setApplicationId(if (BuildConfig.EMULADOR) "1:1:android:1" else BuildConfig.FIREBASE_APP)
+            .setApiKey(if (BuildConfig.EMULADOR) "A".repeat(39) else BuildConfig.FIREBASE_LLAVE)
             .build(),
     )
     private val auth = FirebaseAuth.getInstance(app)
@@ -55,7 +56,7 @@ class Servidor private constructor(private val contexto: Context) {
 
     init {
         // Solo se puede configurar una vez por proceso.
-        if (!conectado) {
+        if (BuildConfig.EMULADOR && !conectado) {
             auth.useEmulator(COMPUTADORA, 9099)
             base.useEmulator(COMPUTADORA, 8080)
             funciones.useEmulator(COMPUTADORA, 5001)
@@ -63,7 +64,7 @@ class Servidor private constructor(private val contexto: Context) {
         }
     }
 
-    private var enLinea: Sincronizacion? = null
+    private var enLinea: Escuchas? = null
 
     fun salir() {
         enLinea?.cerrar()
@@ -73,14 +74,25 @@ class Servidor private constructor(private val contexto: Context) {
     }
 
     /** Cargas, entregas y pagos de la tortillería, según lo que cada rol puede ver. */
-    fun sincronizar(negocio: String, rol: Rol, cliente: Int?, datos: PrototipoViewModel, alFallar: (String) -> Unit) {
+    fun sincronizar(
+        negocio: String,
+        rol: Rol,
+        cliente: Int?,
+        datos: PrototipoViewModel,
+        molino: MolinoViewModel,
+        alFallar: (String) -> Unit,
+    ) {
         val uid = auth.currentUser?.uid ?: return
         enLinea?.cerrar()
         enLinea = null
         datos.desconectar()
-        if (negocioDe(negocio) != Negocio.TORTILLERIA) return
-        enLinea = Sincronizacion(base.document("businesses/$negocio"), funciones, uid, rol, cliente, datos, alFallar) {
-            avisar(contexto, it)
+        molino.desconectar()
+        val doc = base.document("businesses/$negocio")
+        val alAvisar = { texto: String -> avisar(contexto, texto) }
+        enLinea = if (negocioDe(negocio) == Negocio.MOLINO) {
+            SincronizacionMolino(doc, uid, rol, cliente, molino, alFallar, alAvisar)
+        } else {
+            Sincronizacion(doc, funciones, uid, rol, cliente, datos, alFallar, alAvisar)
         }
     }
 

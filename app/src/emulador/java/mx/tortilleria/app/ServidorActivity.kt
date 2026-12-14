@@ -30,6 +30,7 @@ import com.google.firebase.functions.FirebaseFunctionsException
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 import mx.tortilleria.app.core.datos.AccesoViewModel
+import mx.tortilleria.app.core.datos.MolinoViewModel
 import mx.tortilleria.app.core.datos.PrototipoViewModel
 import mx.tortilleria.app.core.seguridad.Cuenta
 import mx.tortilleria.app.core.seguridad.DIGITOS_PIN
@@ -51,6 +52,7 @@ class ServidorActivity : MainActivity() {
     private val servidor by lazy { Servidor.de(applicationContext) }
 
     private val datos by lazy { ViewModelProvider(this)[PrototipoViewModel::class.java] }
+    private val molino by lazy { ViewModelProvider(this)[MolinoViewModel::class.java] }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -69,6 +71,7 @@ class ServidorActivity : MainActivity() {
             if (!servidor.sigueActivo(s)) {
                 servidor.salir()
                 datos.desconectar()
+                molino.desconectar()
                 acceso.cerrarSesion()
                 Toast.makeText(this@ServidorActivity, "Tu acceso ya no está activo.", Toast.LENGTH_LONG).show()
             }
@@ -77,7 +80,7 @@ class ServidorActivity : MainActivity() {
 
     private fun sincronizar(s: Servidor.Abierta) {
         val contexto = applicationContext
-        servidor.sincronizar(s.negocio, s.rol, s.cliente, datos) { mensaje ->
+        servidor.sincronizar(s.negocio, s.rol, s.cliente, datos, molino) { mensaje ->
             Toast.makeText(contexto, mensaje, Toast.LENGTH_LONG).show()
         }
     }
@@ -90,7 +93,7 @@ class ServidorActivity : MainActivity() {
         entro: (Cuenta) -> Unit,
         borrarTodo: () -> Unit,
     ) {
-        Acceso(servidor, datos, acceso, abrir) { idNegocio, cuenta ->
+        Acceso(servidor, datos, molino, acceso, abrir) { idNegocio, cuenta ->
             negocio = idNegocio
             val sesion = Servidor.Abierta(idNegocio, cuenta.nombre, cuenta.rol, cuenta.vinculoId)
             servidor.recordarSesion(sesion)
@@ -180,6 +183,7 @@ private fun cuentaDe(persona: Persona) =
 private fun Acceso(
     servidor: Servidor,
     datos: PrototipoViewModel,
+    molino: MolinoViewModel,
     acceso: AccesoViewModel,
     abrir: (Cuenta) -> Unit,
     dentro: (String, Cuenta) -> Unit,
@@ -197,6 +201,7 @@ private fun Acceso(
         if (cuenta == null && paso == "inicio") {
             servidor.salir()
             datos.desconectar()
+            molino.desconectar()
         }
     }
 
@@ -211,7 +216,7 @@ private fun Acceso(
     }
 
     when {
-        cuenta != null -> Pantalla("Masa y tortilla") {
+        cuenta != null -> Pantalla("Tlaxcalli") {
             Portada("Hola, ${cuenta.nombre}", "${cuenta.rol.texto} · ${cuenta.negocio.texto}")
             BotonGrande("Entrar a mi pantalla") { abrir(cuenta) }
             if (cuenta.rol == Rol.DUENO) {
@@ -228,6 +233,7 @@ private fun Acceso(
             BotonSecundario("Cerrar sesión") {
                 servidor.salir()
                 datos.desconectar()
+                molino.desconectar()
                 acceso.cerrarSesion()
                 atras()
             }
@@ -270,8 +276,8 @@ private fun Acceso(
             }
         }
 
-        else -> Pantalla("Masa y tortilla") {
-            Portada("Masa y tortilla", "Versión de prueba con servidor.")
+        else -> Pantalla("Tlaxcalli") {
+            Portada("Tlaxcalli", if (BuildConfig.EMULADOR) "Versión de prueba con servidor." else "Tu tortillería y tu molino.")
             servidor.conocidas().forEach {
                 BotonMenu("👤", "${it.nombre} · ${it.rol.texto} · ${negocioDe(it.negocio).texto}") {
                     paso = "pin:${it.negocio}:${it.uid}"

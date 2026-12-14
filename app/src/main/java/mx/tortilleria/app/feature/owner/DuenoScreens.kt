@@ -34,6 +34,7 @@ import mx.tortilleria.app.core.modelo.EstadoPago
 import mx.tortilleria.app.core.modelo.FormaPago
 import mx.tortilleria.app.core.ui.Aviso
 import mx.tortilleria.app.core.ui.BotonGrande
+import mx.tortilleria.app.core.ui.colorDeCobro
 import mx.tortilleria.app.core.ui.BotonSecundario
 import mx.tortilleria.app.core.ui.CampoNumero
 import mx.tortilleria.app.core.ui.Dato
@@ -77,6 +78,7 @@ fun ResumenDueno(vm: PrototipoViewModel, ir: (String) -> Unit, atras: () -> Unit
         BotonMenu("🏦", "Pagos por verificar ($porVerificar)") { ir("pagos") }
         BotonMenu("📒", "Adeudos por tienda") { ir("adeudos") }
         BotonMenu("➕", "Alta de tienda") { ir("altaTienda") }
+        BotonMenu("🗓️", "Pedidos (${e.pedidos.size})") { ir("pedidos") }
         BotonMenu("🏷️", "Precios y rendimientos") { ir("catalogo") }
         BotonMenu("🔳", "Códigos QR") { ir("qr/TORTILLERIA") }
         BotonMenu("👥", "Personal y accesos") { ir("personal/TORTILLERIA") }
@@ -130,7 +132,7 @@ fun PagosPorVerificar(vm: PrototipoViewModel, atras: () -> Unit) {
                 }
                 Dato("Estado", pago.estado.texto)
                 if (pago.estado == EstadoPago.POR_VERIFICAR) {
-                    BotonGrande("Confirmar que llegó") { vm.revisarPago(pago.id, EstadoPago.CONFIRMADO) }
+                    BotonGrande("Confirmar que llegó", color = colorDeCobro) { vm.revisarPago(pago.id, EstadoPago.CONFIRMADO) }
                     BotonSecundario("Rechazar") { vm.revisarPago(pago.id, EstadoPago.RECHAZADO) }
                 }
             }

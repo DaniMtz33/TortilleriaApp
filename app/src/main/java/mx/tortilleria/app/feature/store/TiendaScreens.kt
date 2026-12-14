@@ -29,6 +29,7 @@ import mx.tortilleria.app.core.modelo.Entrega
 import mx.tortilleria.app.core.modelo.EstadoPago
 import mx.tortilleria.app.core.modelo.FormaPago
 import mx.tortilleria.app.core.ui.BotonGrande
+import mx.tortilleria.app.core.ui.colorDeCobro
 import mx.tortilleria.app.core.ui.BotonSecundario
 import mx.tortilleria.app.core.ui.CampoNumero
 import mx.tortilleria.app.core.ui.CampoTexto
@@ -179,7 +180,7 @@ private fun Saldo(vm: PrototipoViewModel, id: Int, atras: () -> Unit) {
                 }
             }
             val centavos = aCentavos(monto)
-            BotonGrande("Enviar aviso de pago", activo = centavos != null && centavos > 0) {
+            BotonGrande("Enviar aviso de pago", activo = centavos != null && centavos > 0, color = colorDeCobro) {
                 vm.tiendaReportaPago(id, centavos!!, forma, comprobante)
                 monto = ""
                 comprobante = false
@@ -223,6 +224,18 @@ private fun NuevoPedido(vm: PrototipoViewModel, id: Int, atras: () -> Unit) {
             Tarjeta("Mis pedidos") {
                 mios.forEach { Dato("${it.fecha}, ${it.hora} · Nuevo", kilos(it.gramos)) }
             }
+        }
+    }
+}
+
+/** Los pedidos de hoy en adelante, para el dueño, el encargado y el repartidor. */
+@Composable
+fun PedidosRecibidos(vm: PrototipoViewModel, atras: () -> Unit) {
+    val e = vm.estado
+    Pantalla("Pedidos", atras) {
+        if (e.pedidos.isEmpty()) Text("No hay pedidos.")
+        e.pedidos.forEach {
+            Tarjeta(e.tienda(it.tiendaId).nombre) { Dato("${it.fecha}, ${it.hora}", kilos(it.gramos)) }
         }
     }
 }

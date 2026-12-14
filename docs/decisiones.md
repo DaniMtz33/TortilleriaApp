@@ -27,6 +27,7 @@
 | 2026-12-14 | Acceso en el prototipo con PIN de 6 números guardado en el teléfono, también para el dueño, mientras no haya Firebase. El dueño genera los QR del local, tiendas y tortillerías. Detalle en `docs/seguridad.md`. | Pedido del responsable; la sección 5 pide correo o Google para el dueño y validación en servidor. | Responsable del proyecto |
 | 2026-12-14 | Un mismo dueño puede tener tortillería y molino, con una sola cuenta (mismo PIN o mismo correo). | Aclarado por el responsable. | Responsable del proyecto |
 | 2026-12-14 | La sesión no se cierra sola. El repartidor también puede pedir cambiar su carga; la solicitud avisa al dueño y la respuesta a quien preguntó. | Pedido del responsable. | Responsable del proyecto |
+| 2026-12-14 | Piloto con Mauricio: tortillería, molino y pedidos sobre el proyecto real en plan Blaze. | Pedido del responsable. | Responsable del proyecto |
 
 ## Pendientes de la sección 17
 
@@ -35,7 +36,7 @@
 | 1 | ¿Las tiendas pagan al recibir, después o solo lo que venden? | | | |
 | 2 | ¿Cuánto se cobra al mes, por sucursal o por negocio? | | | |
 | 3 | ¿Costo del paquete de calcomanías? | | | |
-| 4 | ¿Nombre de la app? | | | |
+| 4 | ¿Nombre de la app? | Tlaxcalli (identificador `mx.tlaxcalli.app`) | 2026-12-14 | Responsable del proyecto |
 | 5 | ¿Los teléfonos son del personal o del negocio? | | | |
 | 6 | ¿Se aceptan pedidos del mismo día? (Hoy: no) | | | |
 

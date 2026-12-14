@@ -26,7 +26,7 @@
 
 ## Para conectar Firebase (lo hace el responsable del proyecto)
 
-1. Decidir el nombre de la app (pendiente 4): el identificador `mx.tortilleria.app` queda ligado al proyecto.
+1. El nombre es Tlaxcalli; el identificador `mx.tlaxcalli.app` es el que se registra en el proyecto.
 2. Crear en console.firebase.google.com dos proyectos, desarrollo y producción.
 3. Agregar la app Android y descargar `google-services.json` a `app/` (no se sube al repositorio).
 4. Cloud Functions necesita el plan de pago por uso (Blaze, con tarjeta); poner una alerta de presupuesto.
@@ -55,7 +55,7 @@ Falta antes de publicar: activar App Check (RNF-04), decidir si los códigos cad
 
 ## Versión con servidor (14 dic 2026)
 
-La variante `emulador` ("Tortillería (servidor)", paquete aparte) entra contra los emuladores de Firebase: el dueño con correo y contraseña, personal y clientes con código y PIN. Solo corre en el emulador de Android (usa `10.0.2.2`). Los datos del día siguen en el teléfono.
+La variante `emulador` ("Tlaxcalli (servidor)", paquete aparte) entra contra los emuladores de Firebase: el dueño con correo y contraseña, personal y clientes con código y PIN. Solo corre en el emulador de Android (usa `10.0.2.2`). Los datos del día siguen en el teléfono.
 
 ```
 firebase emulators:start --only auth,firestore,functions --project demo-tortilleria
@@ -73,3 +73,14 @@ Falta: proyecto real y `google-services.json`, Google como opción para el dueñ
 En la versión con servidor llegan como notificación: solicitudes de cambio (al dueño) y su respuesta (a quien preguntó), cargas y su confirmación, entregas, diferencias, pagos y su respuesta, cierre de ruta y corte. También se guardan ya en Firestore los insumos, el fondo, los gastos y los rendimientos y precio del dueño.
 
 **Límite:** salen mientras la app está abierta o recién dejada en segundo plano. Para que lleguen con la app cerrada hace falta Firebase Cloud Messaging, con un proyecto real y una función que los envíe.
+
+## Proyecto real (14 dic 2026)
+
+Proyecto `tlaxcalli-f2d8d`, plan Blaze con alerta de 100 MXN, base en `us-central1`.
+
+- **Se comparten entre teléfonos:** además de lo anterior, tiendas, pedidos y todo el molino (incluidos sus turnos). En el molino cada acción es un registro que no se cambia ni se borra (`molinoEvents`).
+- **No se comparten todavía:** turnos de la tortillería, fotos de las notas, y cambiar o cancelar pedidos.
+- **El corte del molino lo calcula el teléfono del encargado**, no el servidor.
+- El escaneo de QR sigue simulado.
+- App Check no está activado; hacerlo antes de vender.
+- Versión para instalar: `./gradlew assemblePiloto`. Los datos del proyecto van en `firebase.properties`, fuera del repositorio. Está firmada con la llave de pruebas de esta computadora.

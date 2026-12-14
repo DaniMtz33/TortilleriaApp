@@ -19,6 +19,7 @@ import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
+import mx.tortilleria.app.feature.store.PedidosRecibidos
 import mx.tortilleria.app.core.datos.AccesoViewModel
 import mx.tortilleria.app.core.datos.MolinoViewModel
 import mx.tortilleria.app.core.datos.PrototipoViewModel
@@ -212,6 +213,7 @@ private fun App(actividad: MainActivity) {
         composable("entregas") { EntregasPorTienda(vm, atras) }
         rutasTienda(vm, ir, atras)
         composable("catalogo") { Catalogo(vm, atras) }
+        composable("pedidos") { PedidosRecibidos(vm, atras) }
     }
 
     // Con la sesión guardada se entra directo; el inicio queda atrás para poder cerrarla.

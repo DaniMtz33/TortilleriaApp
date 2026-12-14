@@ -32,7 +32,7 @@ fun avisar(contexto: Context, mensaje: String) {
     )
     val aviso = android.app.Notification.Builder(contexto, CANAL)
         .setSmallIcon(android.R.drawable.ic_dialog_info)
-        .setContentTitle("Tortillería")
+        .setContentTitle("Tlaxcalli")
         .setContentText(mensaje)
         .setStyle(android.app.Notification.BigTextStyle().bigText(mensaje))
         .setContentIntent(abrir)

@@ -6,7 +6,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.graphics.Color
 import androidx.navigation.NavGraphBuilder
 import androidx.navigation.NavType
 import androidx.navigation.compose.composable
@@ -21,6 +20,7 @@ import mx.tortilleria.app.core.modelo.Confirmacion
 import mx.tortilleria.app.core.modelo.QuienGasta
 import mx.tortilleria.app.core.ui.Aviso
 import mx.tortilleria.app.core.ui.BotonGrande
+import mx.tortilleria.app.core.ui.colorDeCobro
 import mx.tortilleria.app.core.ui.BotonMenu
 import mx.tortilleria.app.core.ui.BotonSecundario
 import mx.tortilleria.app.core.ui.CampoNumero
@@ -139,7 +139,7 @@ private fun ProduccionYCorte(vm: MolinoViewModel) {
             Dato("Dinero esperado", pesos(corte.esperado))
             Dato("Dinero contado", pesos(corte.contado))
             Cifra("Diferencia", pesos(corte.diferencia), alerta = corte.diferencia < 0)
-            BotonSecundario("Empezar el día siguiente (prueba)") { vm.nuevoDia() }
+            if (vm.nube == null) BotonSecundario("Empezar el día siguiente (prueba)") { vm.nuevoDia() }
             return@Tarjeta
         }
         val cierre = e.cierre
@@ -360,7 +360,7 @@ private fun DejarMasa(vm: MolinoViewModel, id: Int, terminar: () -> Unit, atras:
         val alcanza = hayAlgo && gramos!! <= e.cargadaG - e.dejadaG &&
             leidas!!.all { it.value <= (lleva[it.key] ?: 0) }
         if (hayAlgo && !alcanza) Aviso("Es más de lo que llevas. Registra la salida con carga.")
-        BotonGrande("✓ Guardar entrega", activo = alcanza, color = Color(0xFF1B8A3A)) {
+        BotonGrande("✓ Guardar entrega", activo = alcanza, color = colorDeCobro) {
             vm.dejar(id, gramos!!, leidas!!, pago)
             terminar()
         }
@@ -429,7 +429,7 @@ private fun Dueno(vm: MolinoViewModel, ir: (String) -> Unit, atras: () -> Unit) 
     val e = vm.estado
     Pantalla("Resumen del molino", atras) {
         e.avisosDeTurno.forEach { Aviso(it) }
-        fun nombreDe(id: Int) = e.clientes.first { it.id == id }.nombre
+        fun nombreDe(id: Int) = e.clientes.firstOrNull { it.id == id }?.nombre ?: "Tortillería"
         e.dejadas.filter { it.confirmacion == Confirmacion.CON_DIFERENCIA }.forEach {
             Aviso("${nombreDe(it.clienteId)} reporta: ${it.nota}")
         }
@@ -471,7 +471,7 @@ private fun Dueno(vm: MolinoViewModel, ir: (String) -> Unit, atras: () -> Unit) 
                 Dato("${it.hora} · Salió del molino", "${bultos(it.gramos)} · harina: ${e.nombrar(it.harina)}")
             }
             hoy.forEach { dejada ->
-                val cliente = e.clientes.first { it.id == dejada.clienteId }
+                val cliente = e.clientes.firstOrNull { it.id == dejada.clienteId } ?: return@forEach
                 Dato("${dejada.hora} · ${cliente.nombre}", bultos(dejada.gramos))
                 dejada.harina.forEach { Text("${it.bultos} de ${it.nombre} a ${pesos(it.precio)}") }
                 Text("${pesos(dejada.importe)} · ${dejada.pago.texto}")

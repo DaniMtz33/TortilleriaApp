@@ -13,6 +13,7 @@ import java.time.LocalDate
 import java.time.LocalTime
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
+import kotlin.random.Random
 import mx.tortilleria.app.core.calculo.Ajustes
 import mx.tortilleria.app.core.calculo.Calculos
 import mx.tortilleria.app.core.calculo.MovimientoInsumo
@@ -95,7 +96,8 @@ data class Estado(
     val efectivoCobrado
         get() = pagos.filter { it.forma == FormaPago.EFECTIVO && it.porRepartidor }.sumOf { it.centavos }
 
-    fun tienda(id: Int) = tiendas.first { it.id == id }
+    /** Con servidor, la tienda puede no haber llegado todavía. */
+    fun tienda(id: Int) = tiendas.firstOrNull { it.id == id } ?: Tienda(id, "Tienda", "", 0)
 
     fun saldo(tienda: Tienda): Long = Calculos.saldoTienda(
         anterior = tienda.saldoAnteriorCentavos,
@@ -128,12 +130,28 @@ interface Nube {
     fun cerrarRuta(devueltoG: Long, mermaG: Long, efectivoCentavos: Long, hora: String)
     /** El servidor pone la carga, lo que regresó, el efectivo, la fecha y las cuentas. */
     fun hacerCorte(datos: Corte)
+    fun altaTienda(id: Int, nombre: String, telefono: String, precio: Long)
+    fun pedir(pedido: Pedido)
 }
 
 class PrototipoViewModel(app: Application) : AndroidViewModel(app) {
     var nube: Nube? = null
 
+    private var entregasServidor = emptyList<EntregaFechada>()
+    private var pagosServidor = emptyList<PagoJunto>()
+
+    fun recibirTiendas(tiendas: List<Tienda>) {
+        estado = estado.copy(tiendas = tiendas)
+        recibir(entregasServidor, pagosServidor)
+    }
+
+    fun recibirPedidos(pedidos: List<Pedido>) {
+        estado = estado.copy(pedidos = pedidos)
+    }
+
     fun recibir(entregas: List<EntregaFechada>, pagos: List<PagoJunto>) {
+        entregasServidor = entregas
+        pagosServidor = pagos
         val del = Sincronia.armar(tiendasSinMovimientos(), entregas, pagos, hoy())
         estado = estado.copy(tiendas = del.tiendas, entregas = del.entregas, pagos = del.pagos)
     }
@@ -143,6 +161,7 @@ class PrototipoViewModel(app: Application) : AndroidViewModel(app) {
         nube = nueva
         estado = estado.copy(
             insumos = Estado().insumos, gastos = emptyList(), solicitudes = emptyList(), fondo = null,
+            tiendas = emptyList(), pedidos = emptyList(), entregas = emptyList(), pagos = emptyList(),
         )
     }
 
@@ -203,8 +222,10 @@ class PrototipoViewModel(app: Application) : AndroidViewModel(app) {
         if (nube == null) return
         nube = null
         corteServidor = null
+        entregasServidor = emptyList()
+        pagosServidor = emptyList()
         estado = estado.copy(
-            tiendas = tiendasSinMovimientos(), entregas = emptyList(), pagos = emptyList(),
+            tiendas = leerTiendas(), pedidos = emptyList(), entregas = emptyList(), pagos = emptyList(),
             viajes = emptyList(), cierreRuta = null, corte = null, fondo = null,
             insumos = leerInsumos(), solicitudes = leerSolicitudes(), gastos = leerGastos(),
         )
@@ -261,11 +282,8 @@ class PrototipoViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     private fun guardarInsumos() {
-        // Con servidor, lo del día no se copia al teléfono; las tiendas sí, porque aún no se suben.
-        if (nube != null) {
-            guardarTiendas()
-            return
-        }
+        // Con servidor nada se copia al teléfono: lo guarda Firestore.
+        if (nube != null) return
         memoria.edit().apply {
             estado.insumos.forEach {
                 putString(
@@ -333,6 +351,8 @@ class PrototipoViewModel(app: Application) : AndroidViewModel(app) {
 
     /** Conserva insumos, precios, tiendas, saldos y pagos por verificar; limpia lo del día. */
     fun nuevoDia() {
+        // Con servidor, lo de cada día llega ya separado por fecha.
+        if (nube != null) return
         val e = estado
         estado = Estado(
             precioMostrador = e.precioMostrador,
@@ -560,7 +580,12 @@ class PrototipoViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun altaTienda(nombre: String, telefono: String, precio: Long): Int {
-        val id = estado.tiendas.maxOf { it.id } + 1
+        nube?.let {
+            val id = Random.nextInt(1, Int.MAX_VALUE)
+            it.altaTienda(id, nombre, telefono, precio)
+            return id
+        }
+        val id = (estado.tiendas.maxOfOrNull { it.id } ?: 0) + 1
         estado = estado.copy(tiendas = estado.tiendas + Tienda(id, nombre, telefono, precio))
         guardarInsumos()
         return id
@@ -641,7 +666,12 @@ class PrototipoViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun pedir(tiendaId: Int, gramos: Long, fecha: String, hora: String) {
-        estado = estado.copy(pedidos = estado.pedidos + Pedido(tiendaId, gramos, fecha, hora))
+        val pedido = Pedido(tiendaId, gramos, fecha, hora)
+        nube?.let {
+            it.pedir(pedido)
+            return
+        }
+        estado = estado.copy(pedidos = estado.pedidos + pedido)
     }
 
     fun revisarPago(id: Int, nuevo: EstadoPago) {

@@ -72,9 +72,9 @@ fun Inicio(
 ) {
     var confirmarBorrado by rememberSaveable { mutableStateOf(false) }
     val cuenta = acceso.sesion
-    Pantalla("Masa y tortilla") {
+    Pantalla("Tlaxcalli") {
         if (cuenta == null) {
-            Portada("Masa y tortilla", "Entra con tu cuenta.")
+            Portada("Tlaxcalli", "Entra con tu cuenta.")
             BotonMenu("🫓", "Tortillería") { ir("entrar/${Negocio.TORTILLERIA.name}") }
             BotonMenu("🌽", "Molino de masa") { ir("entrar/${Negocio.MOLINO.name}") }
             BotonSecundario("Tengo un código de invitación") { ir("codigo") }

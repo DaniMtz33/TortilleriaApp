@@ -4,28 +4,46 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.res.colorResource
+import mx.tortilleria.app.R
 
-/** Colores de comal, maíz y masa. */
-private val Colores = lightColorScheme(
-    primary = Color(0xFF9C4221),
-    onPrimary = Color.White,
-    primaryContainer = Color(0xFFFFE3A3),
-    onPrimaryContainer = Color(0xFF3A2500),
-    secondary = Color(0xFF7A5900),
-    secondaryContainer = Color(0xFFFFE9B8),
-    onSecondaryContainer = Color(0xFF3A2A00),
-    background = Color(0xFFFBF5EA),
-    onBackground = Color(0xFF231A14),
-    surface = Color(0xFFFFFFFF),
-    onSurface = Color(0xFF231A14),
-    surfaceVariant = Color(0xFFF3E9DA),
-    onSurfaceVariant = Color(0xFF5E5047),
-    outline = Color(0xFF8C7B6E),
-    error = Color(0xFFB3261E),
-    errorContainer = Color(0xFFFFDAD6),
-    onErrorContainer = Color(0xFF410002),
-)
-
+/** Identidad de Tlaxcalli: verde jade, amarillo maíz y ocre sobre crema (los valores, en colors.xml). */
 @Composable
-fun TemaTortilleria(contenido: @Composable () -> Unit) =
-    MaterialTheme(colorScheme = Colores, content = contenido)
+fun TemaTortilleria(contenido: @Composable () -> Unit) {
+    val jade = colorResource(R.color.verde_jade)
+    val maiz = colorResource(R.color.amarillo_maiz)
+    val ocre = colorResource(R.color.ocre)
+    val crema = colorResource(R.color.crema)
+    val superficie = colorResource(R.color.superficie)
+    val obsidiana = colorResource(R.color.obsidiana)
+    val colores = lightColorScheme(
+        primary = jade,
+        onPrimary = Color.White,
+        primaryContainer = colorResource(R.color.jade_suave),
+        onPrimaryContainer = obsidiana,
+        secondary = ocre,
+        onSecondary = obsidiana,
+        // Destacados: la cifra importante y lo que está seleccionado.
+        secondaryContainer = maiz,
+        onSecondaryContainer = obsidiana,
+        tertiary = maiz,
+        onTertiary = obsidiana,
+        background = crema,
+        onBackground = obsidiana,
+        surface = superficie,
+        onSurface = obsidiana,
+        surfaceVariant = colorResource(R.color.crema_oscura),
+        onSurfaceVariant = colorResource(R.color.texto_secundario),
+        surfaceContainerLowest = superficie,
+        surfaceContainerLow = superficie,
+        surfaceContainer = superficie,
+        surfaceContainerHigh = superficie,
+        surfaceContainerHighest = superficie,
+        outline = ocre,
+        outlineVariant = colorResource(R.color.borde_sutil),
+        error = colorResource(R.color.rojo_error),
+        errorContainer = colorResource(R.color.rojo_suave),
+        onErrorContainer = colorResource(R.color.rojo_oscuro),
+    )
+    MaterialTheme(colorScheme = colores, content = contenido)
+}

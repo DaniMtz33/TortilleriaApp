@@ -71,6 +71,55 @@ object Avisos {
                     else -> null
                 }
             }
+            "orders" ->
+                if (rol != Rol.CLIENTE && nuevo) {
+                    "Pedido nuevo: ${kilos(numero("gramos"))} para el ${texto("fecha")} a las ${texto("hora")}."
+                } else null
+            "molinoEvents" -> if (nuevo) delMolino(rol, datos) else null
+            else -> null
+        }
+    }
+
+    /** En el molino cada cosa que pasa es un registro nuevo. */
+    private fun delMolino(rol: Rol, registro: Map<String, Any?>): String? {
+        val d = registro["datos"] as? Map<*, *> ?: return null
+        val hora = registro["hora"]
+        fun numero(campo: String) = (d[campo] as? Number)?.toLong() ?: 0
+        val dueno = rol == Rol.DUENO
+        val quien = if (d["quien"] == "REPARTIDOR") "repartidor" else "encargado"
+        val mal = d["bien"] == false
+        return when (registro["tipo"]) {
+            "cargar" -> if (rol == Rol.ENCARGADO) {
+                "El repartidor anotó una salida de ${kilos(numero("gramos"))}. Confírmala."
+            } else null
+            "confirmarCarga" -> if (rol == Rol.REPARTIDOR) "El encargado confirmó tu salida." else null
+            "rechazarCarga" -> when {
+                rol == Rol.REPARTIDOR -> "El encargado rechazó tu salida: no coincidió."
+                dueno -> "Una salida no coincidió; el encargado la rechazó."
+                else -> null
+            }
+            "dejar" -> when {
+                rol == Rol.CLIENTE -> "Te dejaron ${kilos(numero("gramos"))} de masa a las $hora. Confírmalo."
+                dueno && d["pago"] == "TRANSFERENCIA" -> "Hay una transferencia por verificar."
+                else -> null
+            }
+            "abonar" -> when {
+                rol == Rol.CLIENTE -> "El repartidor anotó tu pago de ${pesos(numero("centavos"))}. Confírmalo."
+                dueno && d["transferencia"] == true ->
+                    "Hay una transferencia de ${pesos(numero("centavos"))} por verificar."
+                else -> null
+            }
+            "confirmarEntrega" -> if (mal && (dueno || rol == Rol.REPARTIDOR)) {
+                "Una tortillería reportó un problema: ${d["nota"]}"
+            } else null
+            "confirmarAbono" -> if (mal && (dueno || rol == Rol.REPARTIDOR)) {
+                "Una tortillería dice que un pago no coincide."
+            } else null
+            "cerrarRuta" -> if (rol == Rol.ENCARGADO) "El repartidor cerró su ruta." else null
+            "corte" -> if (dueno) "Se hizo el corte del molino." else null
+            "entrada", "salida" ->
+                if (dueno) "El $quien marcó su ${registro["tipo"]} a las $hora." else null
+            "continuar" -> if (dueno) "El $quien reabrió su turno a las $hora." else null
             else -> null
         }
     }

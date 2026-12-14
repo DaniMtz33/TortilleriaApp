@@ -33,6 +33,8 @@ import mx.tortilleria.app.core.modelo.Entrega
 import mx.tortilleria.app.core.modelo.EstadoPago
 import mx.tortilleria.app.core.modelo.EstadoSolicitud
 import mx.tortilleria.app.core.modelo.FormaPago
+import mx.tortilleria.app.core.modelo.Pedido
+import mx.tortilleria.app.core.modelo.Tienda
 import mx.tortilleria.app.core.modelo.Gasto
 import mx.tortilleria.app.core.modelo.QuienGasta
 import mx.tortilleria.app.core.modelo.Solicitud
@@ -51,7 +53,7 @@ class Sincronizacion(
     private val datos: PrototipoViewModel,
     private val alFallar: (String) -> Unit,
     private val alAvisar: (String) -> Unit,
-) : Nube {
+) : Nube, Escuchas {
     private var entregas = emptyList<EntregaFechada>()
     private var pagos = emptyList<PagoJunto>()
     private var viajes = emptyList<Viaje>()
@@ -60,6 +62,7 @@ class Sincronizacion(
 
     init {
         datos.conectar(this)
+        escucharTiendas(rol, cliente)
         if (rol != Rol.CLIENTE) {
             escucharCargas(rol)
             escucharGastos(rol)
@@ -67,6 +70,51 @@ class Sincronizacion(
         if (rol == Rol.DUENO || rol == Rol.ENCARGADO) escucharProduccion()
         if (rol != Rol.ENCARGADO) escucharVentas(rol, cliente)
     }
+
+    /** Tiendas y pedidos; la tienda solo pide lo suyo. */
+    private fun escucharTiendas(rol: Rol, cliente: Int?) {
+        var pedidos: Query = negocio.collection("orders")
+        if (rol == Rol.CLIENTE) {
+            pedidos = pedidos.whereEqualTo("storeId", cliente.toString())
+            escuchas += negocio.collection("stores").document(cliente.toString()).addSnapshotListener { d, error ->
+                if (error != null) alFallar(NO_SE_PUDO)
+                datos.recibirTiendas(listOfNotNull(d?.takeIf { it.exists() }?.let { tiendaDe(it) }))
+            }
+        } else {
+            escuchas += escuchar(negocio.collection("stores")) { docs ->
+                datos.recibirTiendas(docs.mapNotNull { tiendaDe(it) }.sortedBy { it.nombre })
+            }
+        }
+        escuchas += escuchar(pedidos) { docs ->
+            datos.recibirPedidos(
+                docs.mapNotNull { pedidoDe(it) }.filter { it.fecha >= hoy() }.sortedBy { "${it.fecha} ${it.hora}" },
+            )
+        }
+    }
+
+    private fun tiendaDe(d: DocumentSnapshot): Tienda? = runCatching {
+        Tienda(d.id.toInt(), d.getString("nombre")!!, d.getString("telefono")!!, d.getLong("precioCentavos")!!)
+    }.getOrNull()
+
+    private fun pedidoDe(d: DocumentSnapshot): Pedido? = runCatching {
+        Pedido(d.getString("storeId")!!.toInt(), d.getLong("gramos")!!, d.getString("fecha")!!, d.getString("hora")!!)
+    }.getOrNull()
+
+    override fun altaTienda(id: Int, nombre: String, telefono: String, precio: Long) =
+        vigilar(
+            negocio.collection("stores").document(id.toString())
+                .set(mapOf("nombre" to nombre, "telefono" to telefono, "precioCentavos" to precio)),
+        )
+
+    override fun pedir(pedido: Pedido) =
+        vigilar(
+            nuevo("orders").set(
+                mapOf(
+                    "storeId" to pedido.tiendaId.toString(), "gramos" to pedido.gramos,
+                    "fecha" to pedido.fecha, "hora" to pedido.hora, "userId" to uid,
+                ),
+            ),
+        )
 
     private fun escucharCargas(rol: Rol) {
         escuchas += escuchar(negocio.collection("loads").whereEqualTo("fecha", hoy())) { docs ->
@@ -162,7 +210,7 @@ class Sincronizacion(
         Avisos.de(rol, d.reference.parent.id, d.data, cambio.type == DocumentChange.Type.ADDED)?.let(alAvisar)
     }
 
-    fun cerrar() = escuchas.forEach { it.remove() }
+    override fun cerrar() = escuchas.forEach { it.remove() }
 
     private fun entregaDe(d: DocumentSnapshot): EntregaFechada? = runCatching {
         EntregaFechada(

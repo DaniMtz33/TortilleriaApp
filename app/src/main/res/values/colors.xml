@@ -1,3 +1,17 @@
 <resources>
-    <color name="comal">#9C4221</color>
+    <!-- Paleta de Tlaxcalli: el único lugar donde se escriben los colores de la marca. -->
+    <color name="verde_jade">#1E6B45</color>
+    <color name="amarillo_maiz">#F2B705</color>
+    <color name="ocre">#C68B2C</color>
+    <color name="crema">#FAF7F0</color>
+    <color name="superficie">#FFFFFF</color>
+    <color name="borde_sutil">#E6DFD3</color>
+    <color name="obsidiana">#1C1F1D</color>
+    <color name="texto_secundario">#525B56</color>
+    <!-- Tonos de apoyo, sacados de los anteriores. -->
+    <color name="jade_suave">#E3F0E8</color>
+    <color name="crema_oscura">#F3EEE3</color>
+    <color name="rojo_error">#B3261E</color>
+    <color name="rojo_suave">#FFDAD6</color>
+    <color name="rojo_oscuro">#410002</color>
 </resources>

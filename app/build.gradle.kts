@@ -1,20 +1,31 @@
+import java.util.Properties
+
 plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.compose)
 }
 
+// Datos del proyecto real de Firebase; el archivo no se sube al repositorio.
+val firebase = Properties().apply {
+    rootProject.file("firebase.properties").takeIf { it.exists() }?.reader()?.use { load(it) }
+}
+
 android {
-    // Nombre provisional: se cambia cuando se decida el nombre de la app.
     namespace = "mx.tortilleria.app"
     compileSdk {
         version = release(37)
     }
     defaultConfig {
-        applicationId = "mx.tortilleria.app"
+        applicationId = "mx.tlaxcalli.app"
         minSdk = 26
         targetSdk = 37
         versionCode = 1
         versionName = "0.1-prototipo"
+        listOf("FIREBASE_PROYECTO" to "proyecto", "FIREBASE_APP" to "app", "FIREBASE_LLAVE" to "llave")
+            .forEach { (campo, clave) ->
+                buildConfigField("String", campo, "\"${firebase.getProperty(clave, "")}\"")
+            }
+        buildConfigField("boolean", "EMULADOR", "false")
     }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_11
@@ -26,10 +37,20 @@ android {
             initWith(getByName("debug"))
             applicationIdSuffix = ".emulador"
             matchingFallbacks += "debug"
+            buildConfigField("boolean", "EMULADOR", "true")
+        }
+        // La que se instala en la tortillería: proyecto real en internet.
+        create("piloto") {
+            initWith(getByName("debug"))
+            isDebuggable = false
+            matchingFallbacks += "debug"
         }
     }
+    // El código del servidor es el mismo para probar y para el piloto.
+    sourceSets.getByName("piloto").kotlin.directories.add("src/emulador/java")
     buildFeatures {
         compose = true
+        buildConfig = true
     }
 }
 
@@ -45,5 +66,9 @@ dependencies {
     "emuladorImplementation"(libs.firebase.auth)
     "emuladorImplementation"(libs.firebase.firestore)
     "emuladorImplementation"(libs.firebase.functions)
+    "pilotoImplementation"(platform(libs.firebase.bom))
+    "pilotoImplementation"(libs.firebase.auth)
+    "pilotoImplementation"(libs.firebase.firestore)
+    "pilotoImplementation"(libs.firebase.functions)
     testImplementation(libs.junit)
 }

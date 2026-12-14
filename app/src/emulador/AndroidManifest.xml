@@ -6,7 +6,7 @@
 
     <!-- Solo aquí se permite hablar sin cifrar, y solo con la computadora donde corren los emuladores. -->
     <application
-        android:label="Tortillería (servidor)"
+        android:label="Tlaxcalli (servidor)"
         android:networkSecurityConfig="@xml/red_emulador"
         tools:replace="android:label">
         <activity

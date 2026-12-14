@@ -49,6 +49,7 @@ fun MenuEncargado(vm: PrototipoViewModel, ir: (String) -> Unit, atras: () -> Uni
             ProduccionYCorte(vm)
             BotonMenu("🌽", "Insumos") { ir("insumos") }
             BotonMenu("📦", "Carga a reparto") { ir("carga") }
+            BotonMenu("🗓️", "Pedidos (${e.pedidos.size})") { ir("pedidos") }
             BotonMenu("💵", "Gastos y fondo") { ir("gastos") }
         }
     }
@@ -82,7 +83,7 @@ private fun ProduccionYCorte(vm: PrototipoViewModel) {
             Cifra("Diferencia", pesos(corte.diferencia), alerta = corte.diferencia < 0)
             Text("Mañana empiezas con:")
             e.insumosEnUso.forEach { Dato(it.nombre, kilos(it.diaSiguiente().existenciaInicialG)) }
-            BotonSecundario("Empezar el día siguiente (prueba)") { vm.nuevoDia() }
+            if (vm.nube == null) BotonSecundario("Empezar el día siguiente (prueba)") { vm.nuevoDia() }
             return@Tarjeta
         }
 

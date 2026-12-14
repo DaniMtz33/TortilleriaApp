@@ -25,6 +25,7 @@ import mx.tortilleria.app.core.datos.PrototipoViewModel
 import mx.tortilleria.app.core.modelo.FormaPago
 import mx.tortilleria.app.core.ui.Aviso
 import mx.tortilleria.app.core.ui.BotonGrande
+import mx.tortilleria.app.core.ui.colorDeCobro
 import mx.tortilleria.app.core.ui.BotonSecundario
 import mx.tortilleria.app.core.ui.CampoNumero
 import mx.tortilleria.app.core.ui.CampoTexto
@@ -54,6 +55,7 @@ fun MenuRepartidor(vm: PrototipoViewModel, ir: (String) -> Unit, atras: () -> Un
             }
             BotonMenu("📷", "Escanear salida") { vm.salidaRepartidor() }
             BotonMenu("📦", "Mi carga") { ir("miCarga") }
+            BotonMenu("🗓️", "Pedidos (${e.pedidos.size})") { ir("pedidos") }
             BotonMenu("📷", "Escanear tienda", activo = e.viajes.any { it.confirmado } && e.cierreRuta == null) { ir("escanear") }
             if (!e.cargaConfirmada) Text("Te falta confirmar carga en Mi carga.")
             BotonMenu("💵", "Gastos") { ir("gastosRuta") }
@@ -143,7 +145,7 @@ fun EntregaYCobro(vm: PrototipoViewModel, tiendaId: Int, terminar: () -> Unit, a
         }
         val listo = gramos != null && gramos > 0 && devuelto != null && pagado != null &&
             (pago != Pago.PARCIAL || pagado > 0)
-        BotonGrande("Confirmar entrega", activo = listo) {
+        BotonGrande("Confirmar entrega", activo = listo, color = colorDeCobro) {
             vm.entregar(tiendaId, gramos!!, devuelto!!, pagado!!, forma, comprobante)
             terminar()
         }

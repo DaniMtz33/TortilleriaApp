@@ -10,7 +10,10 @@ import java.time.LocalDate
 import java.time.LocalTime
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
+import kotlin.random.Random
 import mx.tortilleria.app.core.calculo.Calculos
+import mx.tortilleria.app.core.calculo.EventoMolino
+import mx.tortilleria.app.core.calculo.MolinoEventos
 import mx.tortilleria.app.core.modelo.CategoriaGasto
 import mx.tortilleria.app.core.modelo.CierreRuta
 import mx.tortilleria.app.core.modelo.Confirmacion
@@ -198,6 +201,11 @@ data class EstadoMolino(
         abonos.filter { it.clienteId == cliente.id && it.cuenta }.sumOf { it.centavos }
 }
 
+/** El servidor del molino: recibe lo que se hizo en este teléfono. */
+interface NubeMolino {
+    fun enviar(evento: EventoMolino)
+}
+
 class MolinoViewModel(app: Application) : AndroidViewModel(app) {
     // Se guardan el maíz, el precio y los gastos; las entregas del prototipo siguen en memoria.
     private val memoria = app.getSharedPreferences("molino", Context.MODE_PRIVATE)
@@ -205,9 +213,43 @@ class MolinoViewModel(app: Application) : AndroidViewModel(app) {
     var estado by mutableStateOf(leer())
         private set
 
+    var nube: NubeMolino? = null
+        private set
+
     init {
         revisarFecha()
     }
+
+    fun conectar(nueva: NubeMolino) {
+        nube = nueva
+        estado = MolinoEventos.vacio()
+    }
+
+    fun recibir(eventos: List<EventoMolino>) {
+        estado = MolinoEventos.reconstruir(eventos, hoy())
+    }
+
+    /** Al salir no debe quedar en pantalla nada de lo que bajó del servidor. */
+    fun desconectar() {
+        if (nube == null) return
+        nube = null
+        estado = leer()
+    }
+
+    /** Con servidor se manda y regresa por la escucha; sin él se aplica aquí mismo. */
+    private fun emitir(tipo: String, datos: Map<String, Any> = emptyMap(), clienteId: Int? = null): Int {
+        val servidor = nube
+        val id = if (servidor != null) Random.nextInt(1, Int.MAX_VALUE) else siguienteId()
+        val evento = EventoMolino(
+            id, tipo, hoy(), ahora(), clienteId?.toString() ?: "", datos, System.currentTimeMillis(),
+        )
+        if (servidor != null) servidor.enviar(evento) else cambiar(MolinoEventos.aplicar(estado, evento))
+        return id
+    }
+
+    private fun siguienteId() = (
+        estado.dejadas.map { it.id } + estado.abonos.map { it.id } + estado.cargas.map { it.id }
+        ).maxOrNull()?.plus(1) ?: 1
 
     private fun hoy() = LocalDate.now(ZoneId.of("America/Mexico_City")).toString()
 
@@ -325,28 +367,14 @@ class MolinoViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun revisarFecha() {
+        if (nube != null) return
         val guardada = memoria.getString("fecha", null)
         if (guardada != null && guardada != hoy()) nuevoDia()
         memoria.edit().putString("fecha", hoy()).apply()
     }
 
-    /** Conserva maíz, precio, tortillerías y adeudos; limpia lo del día. */
     fun nuevoDia() {
-        val e = estado
-        cambiar(
-            EstadoMolino(
-                maiz = e.maiz.diaSiguiente(),
-                precioMaizCentavos = e.precioMaizCentavos,
-                harinas = e.harinas,
-                clientes = e.clientes.map { c ->
-                    val pagado = e.abonos.filter { it.clienteId == c.id && it.cuenta }.sumOf { it.centavos }
-                    c.copy(saldoAnteriorCentavos = c.saldoAnteriorCentavos - pagado)
-                },
-                abonos = e.abonos.filter { !it.cuenta }.map { it.copy(anterior = true) },
-                dejadas = e.dejadas.filter { it.porCobrar }.map { it.copy(anterior = true) },
-                gastos = e.gastos.map { it.copy(anterior = true) },
-            ),
-        )
+        if (nube == null) cambiar(MolinoEventos.diaSiguiente(estado))
     }
 
     fun reiniciar() {
@@ -354,174 +382,96 @@ class MolinoViewModel(app: Application) : AndroidViewModel(app) {
         estado = EstadoMolino()
     }
 
-    fun escanearEntrada(quien: QuienGasta) {
-        estado = if (quien == QuienGasta.ENCARGADO) estado.copy(entradaEncargado = ahora())
-        else estado.copy(entradaRepartidor = ahora())
+    private fun turno(tipo: String, quien: QuienGasta) {
+        emitir(tipo, mapOf("quien" to quien.name))
     }
 
-    fun escanearSalida(quien: QuienGasta) {
-        estado = if (quien == QuienGasta.ENCARGADO) estado.copy(salidaEncargado = ahora())
-        else estado.copy(salidaRepartidor = ahora())
-    }
+    fun escanearEntrada(quien: QuienGasta) = turno("entrada", quien)
+
+    fun escanearSalida(quien: QuienGasta) = turno("salida", quien)
 
     /** Reabre un turno ya cerrado y deja el aviso para el dueño. */
-    fun continuarTurno(quien: QuienGasta) {
-        val encargado = quien == QuienGasta.ENCARGADO
-        val salida = (if (encargado) estado.salidaEncargado else estado.salidaRepartidor) ?: return
-        val aviso = "${quien.texto}: marcó salida por error a las $salida y continuó a las ${ahora()}."
-        val base = estado.copy(avisosDeTurno = estado.avisosDeTurno + aviso)
-        estado = if (encargado) base.copy(salidaEncargado = null) else base.copy(salidaRepartidor = null)
-    }
-
-    /** Lo que llega se anota también como compra de insumos (no sale de la caja). */
-    private fun compra(categoria: CategoriaGasto, centavos: Long, detalle: String) =
-        Gasto(categoria, centavos, detalle, hoy(), QuienGasta.ENCARGADO, deCaja = false)
+    fun continuarTurno(quien: QuienGasta) = turno("continuar", quien)
 
     fun sumarMaiz(gramos: Long) {
-        val costo = Calculos.importeBultos(gramos, estado.precioMaizCentavos)
-        cambiar(
-            estado.copy(
-                maiz = estado.maiz.copy(entradasG = estado.maiz.entradasG + gramos),
-                gastos = estado.gastos + compra(CategoriaGasto.MAIZ, costo, "${gramos / 1000} kg"),
-            ),
-        )
+        emitir("maiz", mapOf("gramos" to gramos))
     }
-
-    private fun moverBodega(cantidades: Map<String, Long>, signo: Int) =
-        estado.harinas.map { it.copy(enBodega = it.enBodega + signo * (cantidades[it.id] ?: 0)) }
 
     private fun hayEnBodega(cantidades: Map<String, Long>) =
         estado.harinas.all { (cantidades[it.id] ?: 0) <= it.enBodega }
 
     fun sumarHarina(cantidades: Map<String, Long>) {
-        val compras = estado.harinas.mapNotNull { tipo ->
-            val bultos = cantidades[tipo.id] ?: return@mapNotNull null
-            compra(CategoriaGasto.HARINA, bultos * tipo.compraCentavos, "$bultos bultos de ${tipo.nombre}")
-        }
-        val llegada = estado.harinas.associate {
-            it.id to (estado.harinaLlegada[it.id] ?: 0) + (cantidades[it.id] ?: 0)
-        }
-        cambiar(
-            estado.copy(
-                harinas = moverBodega(cantidades, 1),
-                harinaLlegada = llegada,
-                gastos = estado.gastos + compras,
-            ),
-        )
+        emitir("harina", mapOf("harina" to cantidades))
     }
 
     /** Cada harina se cuenta una vez al día. Lo que falta se vendió en mostrador. */
     fun contarHarina(tipoId: String, sobro: Long) {
-        val e = estado
-        val tipo = e.harinas.firstOrNull { it.id == tipoId } ?: return
-        if (tipoId in e.harinaContada || !e.cargasConfirmadas || sobro !in 0..tipo.enBodega) return
-        val salio = Calculos.harinaMostrador(mapOf(tipoId to tipo.enBodega), mapOf(tipoId to sobro))[tipoId]
-        cambiar(
-            e.copy(
-                harinas = e.harinas.map { if (it.id == tipoId) it.copy(enBodega = sobro) else it },
-                harinaContada = e.harinaContada + (tipoId to sobro),
-                harinaMostrador = if (salio == null) e.harinaMostrador else e.harinaMostrador +
-                    HarinaDejada(tipo.id, tipo.nombre, salio, tipo.ventaCentavos, tipo.compraCentavos),
-            ),
-        )
+        val tipo = estado.harinas.firstOrNull { it.id == tipoId } ?: return
+        if (tipoId in estado.harinaContada || !estado.cargasConfirmadas || sobro !in 0..tipo.enBodega) return
+        emitir("contarHarina", mapOf("harina" to tipoId, "sobro" to sobro))
     }
-
-    private fun siguienteId() =
-        (estado.dejadas.map { it.id } + estado.abonos.map { it.id }).maxOrNull()?.plus(1) ?: 1
 
     fun abonar(clienteId: Int, centavos: Long, transferencia: Boolean) {
         if (estado.cierre != null) return
-        val abono = AbonoMasa(siguienteId(), clienteId, centavos, transferencia, ahora())
-        estado = estado.copy(abonos = estado.abonos + abono)
+        emitir("abonar", mapOf("centavos" to centavos, "transferencia" to transferencia), clienteId)
     }
 
     fun confirmarEntrega(id: Int, bien: Boolean, nota: String) {
-        val respuesta = if (bien) Confirmacion.CONFIRMADA else Confirmacion.CON_DIFERENCIA
-        estado = estado.copy(
-            dejadas = estado.dejadas.map {
-                if (it.id == id && it.confirmacion == Confirmacion.PENDIENTE) {
-                    it.copy(confirmacion = respuesta, nota = nota)
-                } else {
-                    it
-                }
-            },
-        )
+        val dejada = estado.dejadas.firstOrNull { it.id == id } ?: return
+        emitir("confirmarEntrega", mapOf("entrega" to id.toLong(), "bien" to bien, "nota" to nota), dejada.clienteId)
     }
 
     fun confirmarAbono(id: Int, bien: Boolean) {
-        val respuesta = if (bien) Confirmacion.CONFIRMADA else Confirmacion.CON_DIFERENCIA
-        estado = estado.copy(
-            abonos = estado.abonos.map {
-                if (it.id == id && it.confirmacion == Confirmacion.PENDIENTE) it.copy(confirmacion = respuesta) else it
-            },
-        )
+        val abono = estado.abonos.firstOrNull { it.id == id } ?: return
+        emitir("confirmarAbono", mapOf("abono" to id.toLong(), "bien" to bien), abono.clienteId)
     }
 
     /** El conteo se guarda una sola vez al día. */
     fun contarMaiz(gramos: Long) {
         val m = estado.maiz
         if (m.existenciaFinalG != null || gramos > m.existenciaInicialG + m.entradasG) return
-        cambiar(estado.copy(maiz = m.copy(existenciaFinalG = gramos)))
+        emitir("contarMaiz", mapOf("gramos" to gramos))
     }
 
     fun cargar(gramos: Long, harina: Map<String, Long>) {
         if (estado.cierre != null || !hayEnBodega(harina)) return
-        cambiar(
-            estado.copy(
-                cargas = estado.cargas +
-                    CargaMolino((estado.cargas.maxOfOrNull { it.id } ?: 0) + 1, ahora(), gramos, harina),
-                harinas = moverBodega(harina, -1),
-            ),
-        )
+        emitir("cargar", mapOf("gramos" to gramos, "harina" to harina))
     }
 
     fun confirmarCarga(id: Int) {
-        estado = estado.copy(cargas = estado.cargas.map { if (it.id == id) it.copy(confirmada = true) else it })
+        emitir("confirmarCarga", mapOf("carga" to id.toLong()))
     }
 
     /** No coincide: se anula, la harina vuelve a la bodega y se avisa al dueño. */
     fun rechazarCarga(id: Int) {
-        val carga = estado.cargas.firstOrNull { it.id == id && !it.confirmada } ?: return
-        val aviso = "La salida de las ${carga.hora} no coincidió; el encargado la rechazó."
-        cambiar(
-            estado.copy(
-                cargas = estado.cargas - carga,
-                harinas = moverBodega(carga.harina, 1),
-                avisosDeTurno = estado.avisosDeTurno + aviso,
-            ),
-        )
+        if (estado.cargas.none { it.id == id && !it.confirmada }) return
+        emitir("rechazarCarga", mapOf("carga" to id.toLong()))
     }
 
     fun dejar(clienteId: Int, gramos: Long, harina: Map<String, Long>, pago: PagoMasa) {
         if (estado.cierre != null || !estado.cargasConfirmadas) return
         val cliente = estado.clientes.firstOrNull { it.id == clienteId } ?: return
-        val id = siguienteId()
-        val dejada = DejadaMasa(
-            id, clienteId, gramos, cliente.precioBultoCentavos, ahora(), pago,
-            harina = estado.harinas.mapNotNull { tipo ->
-                val bultos = harina[tipo.id] ?: return@mapNotNull null
-                HarinaDejada(tipo.id, tipo.nombre, bultos, cliente.precioDe(tipo), tipo.compraCentavos)
-            },
+        val deHarina = estado.harinas.mapNotNull { tipo ->
+            val bultos = harina[tipo.id] ?: return@mapNotNull null
+            mapOf(
+                "tipo" to tipo.id, "nombre" to tipo.nombre, "bultos" to bultos,
+                "precio" to cliente.precioDe(tipo), "compra" to tipo.compraCentavos,
+            )
+        }
+        emitir(
+            "dejar",
+            mapOf("gramos" to gramos, "precio" to cliente.precioBultoCentavos, "pago" to pago.name, "harina" to deHarina),
+            clienteId,
         )
-        estado = estado.copy(dejadas = estado.dejadas + dejada)
     }
 
     fun verificarTransferencia(id: Int) {
-        estado = estado.copy(
-            dejadas = estado.dejadas.map { if (it.id == id) it.copy(verificada = true) else it },
-            abonos = estado.abonos.map { if (it.id == id) it.copy(verificada = true) else it },
-        )
+        emitir("verificar", mapOf("pago" to id.toLong()))
     }
 
     fun cerrarRuta(devueltoG: Long, harinaDevuelta: Map<String, Long>, efectivo: Long) {
         if (!estado.cargasConfirmadas) return
-        cambiar(
-            estado.copy(
-                cierre = CierreRuta(devueltoG, 0, efectivo),
-                harinaDevuelta = harinaDevuelta,
-                harinas = moverBodega(harinaDevuelta, 1),
-            ),
-        )
+        emitir("cerrarRuta", mapOf("devueltoG" to devueltoG, "efectivo" to efectivo, "harina" to harinaDevuelta))
     }
 
     fun hacerCorte(fondo: Long, contado: Long) {
@@ -529,58 +479,55 @@ class MolinoViewModel(app: Application) : AndroidViewModel(app) {
         val cierre = e.cierre ?: return
         if (e.maiz.existenciaFinalG == null || e.harinaPorContar.isNotEmpty()) return
         val esperado = Calculos.dineroEsperado(fondo, e.ventaMostradorHarina, cierre.efectivoEntregado, e.gastosDeCaja)
-        estado = e.copy(corte = CorteMolino(ahora(), esperado, contado))
+        emitir("corte", mapOf("esperado" to esperado, "contado" to contado))
     }
 
     fun gastar(categoria: CategoriaGasto, centavos: Long, detalle: DetalleGasto, quien: QuienGasta) {
-        val gasto = Gasto(
-            categoria, centavos, detalle.nota, hoy(), quien,
-            // Con el corte hecho, lo del dueño ya no sale de la caja de hoy.
-            deCaja = quien != QuienGasta.DUENO || estado.corte == null,
-            quienPago = detalle.quienPago, aQuien = detalle.aQuien, foto = detalle.foto,
+        emitir(
+            "gasto",
+            mapOf(
+                "categoria" to categoria.name, "centavos" to centavos, "nota" to detalle.nota, "quien" to quien.name,
+                // Con el corte hecho, lo del dueño ya no sale de la caja de hoy.
+                "deCaja" to (quien != QuienGasta.DUENO || estado.corte == null),
+                "quienPago" to detalle.quienPago, "aQuien" to detalle.aQuien, "foto" to detalle.foto,
+            ),
         )
-        cambiar(estado.copy(gastos = estado.gastos + gasto))
     }
 
     /** Devuelve el id de la tortillería nueva. */
     fun altaCliente(nombre: String, telefono: String, precioBultoCentavos: Long): Int {
-        val id = estado.clientes.maxOf { it.id } + 1
-        val nuevo = ClienteMolino(id, nombre, telefono, precioBultoCentavos)
-        cambiar(estado.copy(clientes = estado.clientes + nuevo))
+        val id = if (nube != null) Random.nextInt(1, Int.MAX_VALUE)
+        else (estado.clientes.maxOfOrNull { it.id } ?: 0) + 1
+        emitir("altaCliente", mapOf("nombre" to nombre, "telefono" to telefono, "precio" to precioBultoCentavos), id)
         return id
     }
 
-    fun cambiarPrecioHarina(clienteId: Int, tipoId: String, centavos: Long) = cambiar(
-        estado.copy(
-            clientes = estado.clientes.map {
-                if (it.id == clienteId) it.copy(preciosHarina = it.preciosHarina + (tipoId to centavos)) else it
-            },
-        ),
-    )
+    fun cambiarPrecioHarina(clienteId: Int, tipoId: String, centavos: Long) {
+        emitir("precioHarinaCliente", mapOf("harina" to tipoId, "precio" to centavos), clienteId)
+    }
 
     fun agregarHarina(nombre: String, compra: Long, venta: Long) {
         val color = COLORES_EXTRA[estado.harinas.size % COLORES_EXTRA.size]
-        val tipo = TipoHarina("otra${estado.harinas.size}", nombre, color, compra, venta)
-        cambiar(estado.copy(harinas = estado.harinas + tipo))
+        val id = "otra${if (nube != null) Random.nextInt(1, Int.MAX_VALUE) else estado.harinas.size}"
+        emitir(
+            "agregarHarina",
+            mapOf("harina" to id, "nombre" to nombre, "color" to color, "compra" to compra, "venta" to venta),
+        )
     }
 
-    fun cambiarPrecioCliente(id: Int, centavos: Long) = cambiar(
-        estado.copy(
-            clientes = estado.clientes.map { if (it.id == id) it.copy(precioBultoCentavos = centavos) else it },
-        ),
-    )
+    fun cambiarPrecioCliente(id: Int, centavos: Long) {
+        emitir("precioCliente", mapOf("precio" to centavos), id)
+    }
 
-    fun cambiarPrecioMaiz(centavos: Long) = cambiar(estado.copy(precioMaizCentavos = centavos))
+    fun cambiarPrecioMaiz(centavos: Long) {
+        emitir("precioMaiz", mapOf("precio" to centavos))
+    }
 
-    fun cambiarPreciosHarina(tipoId: String, compra: Long, venta: Long) = cambiar(
-        estado.copy(
-            harinas = estado.harinas.map {
-                if (it.id == tipoId) it.copy(compraCentavos = compra, ventaCentavos = venta) else it
-            },
-        ),
-    )
+    fun cambiarPreciosHarina(tipoId: String, compra: Long, venta: Long) {
+        emitir("precioHarina", mapOf("harina" to tipoId, "compra" to compra, "venta" to venta))
+    }
 
-    fun cambiarRendimiento(masaPorBultoG: Long) = cambiar(
-        estado.copy(maiz = estado.maiz.copy(rendimiento = Calculos.rendimientoPorBulto(masaPorBultoG, BULTO_G))),
-    )
+    fun cambiarRendimiento(masaPorBultoG: Long) {
+        emitir("rendimiento", mapOf("rendimiento" to Calculos.rendimientoPorBulto(masaPorBultoG, BULTO_G)))
+    }
 }

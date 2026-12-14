@@ -53,7 +53,23 @@ service cloud.firestore {
       }
       match /stores/{storeId} {
         allow read: if esDueno() || es(['encargado', 'repartidor']) || miTienda(storeId);
-        allow create, update: if esDueno();
+        // El repartidor puede dar de alta en la calle; cambiarla, solo el dueño.
+        allow create: if esDueno() || (es(['repartidor']) && positivo(datos().precioCentavos));
+        allow update: if esDueno();
+      }
+
+      // Molino: un registro por cada cosa que se hizo. No se cambian ni se borran, y cada rol
+      // anota solo lo suyo. La tortillería ve y contesta únicamente lo de ella.
+      match /molinoEvents/{id} {
+        allow read: if esDueno() || es(['encargado', 'repartidor']) || miTienda(resource.data.clienteId);
+        allow create: if datos().userId == uid() && datos().tipo is string && datos().datos is map
+          && ((esDueno() && datos().tipo in ['altaCliente', 'precioCliente', 'precioHarinaCliente', 'precioHarina',
+                'agregarHarina', 'precioMaiz', 'rendimiento', 'verificar', 'gasto'])
+            || (es(['encargado']) && datos().tipo in ['maiz', 'harina', 'contarHarina', 'contarMaiz', 'confirmarCarga',
+                'rechazarCarga', 'corte', 'gasto', 'entrada', 'salida', 'continuar'])
+            || (es(['repartidor']) && datos().tipo in ['cargar', 'dejar', 'abonar', 'cerrarRuta', 'gasto',
+                'entrada', 'salida', 'continuar'])
+            || (datos().tipo in ['confirmarEntrega', 'confirmarAbono'] && miTienda(datos().clienteId)));
       }
       match /stickers/{id} {
         allow read: if esDueno() || es(['repartidor']);

@@ -1,6 +1,6 @@
 # Especificación: app para tortillerías
 
-Fecha: 13 de diciembre de 2026. Nombre de la app: por definir.
+Fecha: 13 de diciembre de 2026. Nombre de la app: Tlaxcalli.
 
 ## 0. Instrucciones para Claude Code
 
@@ -310,7 +310,7 @@ El piloto se aprueba si en las últimas 2 semanas (metas propuestas):
 - ¿Las tiendas pagan al recibir, después o solo lo que venden? Afecta saldos y devoluciones.
 - ¿Cuánto se cobra al mes, por sucursal o por negocio? Ejemplo en evaluación: $200 por tortillería y $100 por repartidor.
 - ¿Costo del paquete de calcomanías?
-- ¿Nombre de la app?
+- ¿Nombre de la app? Resuelto: Tlaxcalli.
 - ¿Los teléfonos son del personal o del negocio?
 - ¿Se aceptan pedidos del mismo día? Hoy: no.
 

@@ -1,0 +1,7 @@
+<resources>
+    <style name="Tema.Tlaxcalli" parent="@android:style/Theme.Material.Light.NoActionBar">
+        <item name="android:windowBackground">@color/crema</item>
+        <item name="android:colorPrimary">@color/verde_jade</item>
+        <item name="android:colorAccent">@color/verde_jade</item>
+    </style>
+</resources>

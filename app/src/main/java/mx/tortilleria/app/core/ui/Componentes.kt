@@ -2,9 +2,8 @@ package mx.tortilleria.app.core.ui
 
 import androidx.annotation.DrawableRes
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.requiredSize
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.res.painterResource
 import mx.tortilleria.app.R
 import androidx.compose.foundation.layout.Arrangement
@@ -32,6 +31,7 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -41,6 +41,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
@@ -71,6 +72,20 @@ fun aGramos(texto: String) = aEntero(texto, 3)
 fun aCentavos(texto: String) = aEntero(texto, 2)
 
 private val Redondeado = RoundedCornerShape(16.dp)
+
+/** Color de los botones con los que se cobra. */
+val colorDeCobro: Color @Composable get() = MaterialTheme.colorScheme.tertiary
+
+@Composable
+private fun bordeSutil() = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+
+/** El campo donde se está escribiendo se marca en amarillo maíz. */
+@Composable
+private fun coloresDeCampo() = OutlinedTextFieldDefaults.colors(
+    focusedBorderColor = MaterialTheme.colorScheme.tertiary,
+    focusedLabelColor = MaterialTheme.colorScheme.onSurface,
+    unfocusedBorderColor = MaterialTheme.colorScheme.outline,
+)
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -132,7 +147,8 @@ private fun OpcionDeMenu(texto: String, activo: Boolean, onClick: () -> Unit, di
             containerColor = MaterialTheme.colorScheme.surface,
             disabledContainerColor = MaterialTheme.colorScheme.surface,
         ),
-        elevation = CardDefaults.cardElevation(defaultElevation = 2.dp, disabledElevation = 0.dp),
+        elevation = CardDefaults.cardElevation(defaultElevation = 1.dp, disabledElevation = 0.dp),
+        border = bordeSutil(),
         modifier = Modifier.fillMaxWidth().alpha(if (activo) 1f else 0.45f),
     ) {
         Row(
@@ -142,7 +158,7 @@ private fun OpcionDeMenu(texto: String, activo: Boolean, onClick: () -> Unit, di
         ) {
             dibujo()
             Text(texto, Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
-            Text("›", fontSize = 28.sp, color = MaterialTheme.colorScheme.primary)
+            Text("›", fontSize = 28.sp, color = MaterialTheme.colorScheme.secondary)
         }
     }
 }
@@ -170,14 +186,9 @@ fun Portada(titulo: String, detalle: String) {
     }
 }
 
-/** El mismo dibujo del icono: tortillas sobre el mantel. */
+/** El emblema de Tlaxcalli, el mismo del icono. */
 @Composable
-private fun Logo() {
-    Box(Modifier.size(132.dp).clip(CircleShape), contentAlignment = Alignment.Center) {
-        Image(painterResource(R.drawable.ic_mantel), null, Modifier.requiredSize(180.dp))
-        Image(painterResource(R.drawable.ic_tortilla), "Tortillas", Modifier.requiredSize(180.dp))
-    }
-}
+private fun Logo() = Image(painterResource(R.drawable.emblema), "Tlaxcalli", Modifier.size(168.dp))
 
 /** El número más importante de la pantalla. */
 @Composable
@@ -202,15 +213,16 @@ fun Cifra(nombre: String, valor: String, alerta: Boolean = false) {
 
 @Composable
 fun BotonGrande(texto: String, activo: Boolean = true, color: Color? = null, onClick: () -> Unit) {
+    val sobreColor = if ((color?.luminance() ?: 0f) > 0.4f) MaterialTheme.colorScheme.onTertiary else Color.White
     Button(
         onClick = onClick,
         enabled = activo,
         colors = if (color == null) ButtonDefaults.buttonColors() else ButtonDefaults.buttonColors(
             containerColor = color,
-            contentColor = Color.White,
+            contentColor = sobreColor,
             // Aun apagado se reconoce dónde está.
             disabledContainerColor = color.copy(alpha = 0.35f),
-            disabledContentColor = Color.White,
+            disabledContentColor = sobreColor.copy(alpha = 0.7f),
         ),
         shape = Redondeado,
         modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp),
@@ -224,6 +236,8 @@ fun BotonSecundario(texto: String, onClick: () -> Unit) {
     OutlinedButton(
         onClick = onClick,
         shape = Redondeado,
+        border = BorderStroke(1.5.dp, MaterialTheme.colorScheme.secondary),
+        colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.onSurface),
         modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp),
     ) {
         Text(texto, textAlign = TextAlign.Center)
@@ -239,6 +253,7 @@ fun CampoNumero(etiqueta: String, valor: String, onCambio: (String) -> Unit) {
         singleLine = true,
         shape = Redondeado,
         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+        colors = coloresDeCampo(),
         modifier = Modifier.fillMaxWidth(),
     )
 }
@@ -251,6 +266,7 @@ fun CampoTexto(etiqueta: String, valor: String, onCambio: (String) -> Unit) {
         label = { Text(etiqueta) },
         singleLine = true,
         shape = Redondeado,
+        colors = coloresDeCampo(),
         modifier = Modifier.fillMaxWidth(),
     )
 }
@@ -269,7 +285,8 @@ fun Tarjeta(titulo: String, contenido: @Composable ColumnScope.() -> Unit) {
         Modifier.fillMaxWidth(),
         shape = Redondeado,
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-        elevation = CardDefaults.cardElevation(defaultElevation = 2.dp),
+        elevation = CardDefaults.cardElevation(defaultElevation = 1.dp),
+        border = bordeSutil(),
     ) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text(
