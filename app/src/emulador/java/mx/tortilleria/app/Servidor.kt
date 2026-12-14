@@ -2,6 +2,7 @@ package mx.tortilleria.app
 
 import android.content.Context
 import com.google.android.gms.tasks.Task
+import com.google.firebase.auth.UserProfileChangeRequest
 import com.google.firebase.FirebaseApp
 import com.google.firebase.FirebaseOptions
 import com.google.firebase.auth.FirebaseAuth
@@ -98,10 +99,19 @@ class Servidor private constructor(private val contexto: Context) {
 
     // --- Dueño: correo y contraseña ---
 
-    /** Devuelve el id del negocio; lo crea la primera vez. */
-    suspend fun entrarDueno(negocio: Negocio, correo: String, clave: String, nuevo: Boolean): String {
-        val sesion = if (nuevo) {
+    /** El nombre del dueño vive en su cuenta, así es el mismo en cualquier teléfono. */
+    fun nombreDueno(): String = auth.currentUser?.displayName.orEmpty()
+
+    suspend fun guardarNombreDueno(nombre: String) {
+        auth.currentUser!!.updateProfile(UserProfileChangeRequest.Builder().setDisplayName(nombre.trim()).build())
+            .esperar()
+    }
+
+    /** Devuelve el id del negocio; lo crea la primera vez. Con [nombre] se crea la cuenta. */
+    suspend fun entrarDueno(negocio: Negocio, correo: String, clave: String, nombre: String?): String {
+        if (nombre != null) {
             auth.createUserWithEmailAndPassword(correo, clave).esperar()
+            guardarNombreDueno(nombre)
         } else {
             auth.signInWithEmailAndPassword(correo, clave).esperar()
         }

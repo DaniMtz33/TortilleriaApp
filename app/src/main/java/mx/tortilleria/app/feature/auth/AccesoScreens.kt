@@ -124,7 +124,7 @@ fun EntrarNegocio(
     Pantalla(negocio.texto, atras) {
         if (acceso.cuentas.duenoDe(negocio) == null) {
             Text("Todavía no hay dueño en este teléfono. Si tú eres el dueño, crea tu cuenta.")
-            CampoTexto("Tu nombre", nombre) { nombre = it }
+            CampoTexto("Tu nombre completo", nombre) { nombre = it }
             val pin = pinNuevo()
             BotonGrande("Crear mi cuenta de dueño", activo = nombre.isNotBlank() && pin != null) {
                 acceso.crearDueno(negocio, nombre, pin!!)?.let(entro)

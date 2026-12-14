@@ -177,6 +177,9 @@ private fun CampoClave(etiqueta: String, valor: String, numeros: Boolean, onCamb
     )
 }
 
+/** Al menos nombre y apellido. */
+private fun nombreCompleto(texto: String) = texto.trim().split(' ').count { it.isNotEmpty() } >= 2
+
 private fun cuentaDe(persona: Persona) =
     Cuenta(0, negocioDe(persona.negocio), persona.rol, persona.nombre, persona.cliente)
 
@@ -218,7 +221,24 @@ private fun Acceso(
 
     when {
         cuenta != null -> Pantalla("Tlaxcalli") {
-            Portada("Hola, ${cuenta.nombre}", "${cuenta.rol.texto} · ${cuenta.negocio.texto}")
+            var nombreDueno by remember { mutableStateOf(servidor.nombreDueno()) }
+            val esDueno = cuenta.rol == Rol.DUENO
+            val nombre = if (esDueno && nombreDueno.isNotEmpty()) nombreDueno else cuenta.nombre
+            // Las cuentas de antes no tienen nombre: se pregunta una sola vez.
+            if (esDueno && nombreDueno.isEmpty()) {
+                var escrito by rememberSaveable { mutableStateOf("") }
+                Portada("¿Cómo te llamas?", "Así te saluda la app.")
+                CampoTexto("Nombre completo", escrito) { escrito = it }
+                if (red.error.isNotEmpty()) Aviso(red.error)
+                BotonGrande("Guardar mi nombre", activo = nombreCompleto(escrito) && !red.ocupado) {
+                    red.hacer {
+                        servidor.guardarNombreDueno(escrito)
+                        nombreDueno = servidor.nombreDueno()
+                    }
+                }
+                return@Pantalla
+            }
+            Portada("Hola, $nombre", "${cuenta.rol.texto} · ${cuenta.negocio.texto}")
             BotonGrande("Entrar a mi pantalla") { abrir(cuenta) }
             if (cuenta.rol == Rol.DUENO) {
                 val otro = if (cuenta.negocio == Negocio.MOLINO) Negocio.TORTILLERIA else Negocio.MOLINO
@@ -300,21 +320,29 @@ private fun EntradaDueno(
     var negocio by rememberSaveable { mutableStateOf(Negocio.TORTILLERIA) }
     var correo by rememberSaveable { mutableStateOf("") }
     var clave by remember { mutableStateOf("") }
-    Pantalla("Soy el dueño", atras) {
+    var nueva by rememberSaveable { mutableStateOf(false) }
+    var nombre by rememberSaveable { mutableStateOf("") }
+    Pantalla(if (nueva) "Crear cuenta" else "Soy el dueño", atras) {
         Negocio.entries.forEach {
             if (it == negocio) BotonGrande("✓ ${it.texto}") {} else BotonSecundario(it.texto) { negocio = it }
         }
+        if (nueva) CampoTexto("Nombre completo", nombre) { nombre = it }
         CampoTexto("Correo", correo) { correo = it.trim() }
         CampoClave("Contraseña (8 o más)", clave, false) { clave = it }
         if (red.error.isNotEmpty()) Aviso(red.error)
         val listo = "@" in correo && clave.length >= 8 && !red.ocupado
-        fun entrar(nuevo: Boolean) = red.hacer {
-            val id = servidor.entrarDueno(negocio, correo, clave, nuevo)
+        fun entrar() = red.hacer {
+            val id = servidor.entrarDueno(negocio, correo, clave, nombre.trim().takeIf { nueva })
             clave = ""
-            dentro(id, Cuenta(0, negocio, Rol.DUENO, correo.substringBefore('@')))
+            dentro(id, Cuenta(0, negocio, Rol.DUENO, servidor.nombreDueno()))
         }
-        BotonGrande("Entrar", activo = listo) { entrar(false) }
-        BotonSecundario("Crear cuenta nueva") { if (listo) entrar(true) }
+        if (nueva) {
+            BotonGrande("Crear mi cuenta", activo = listo && nombreCompleto(nombre)) { entrar() }
+            BotonSecundario("Ya tengo cuenta") { nueva = false }
+        } else {
+            BotonGrande("Entrar", activo = listo) { entrar() }
+            BotonSecundario("Crear cuenta nueva") { nueva = true }
+        }
     }
 }
 
