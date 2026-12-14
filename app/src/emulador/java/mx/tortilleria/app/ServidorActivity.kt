@@ -1,5 +1,8 @@
 package mx.tortilleria.app
 
+import android.Manifest
+import android.os.Build
+import android.os.Bundle
 import android.widget.Toast
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -20,6 +23,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.ViewModelProvider
+import androidx.lifecycle.lifecycleScope
 import com.google.firebase.FirebaseNetworkException
 import com.google.firebase.auth.FirebaseAuthException
 import com.google.firebase.functions.FirebaseFunctionsException
@@ -44,9 +48,39 @@ import mx.tortilleria.app.core.ui.Tarjeta
 
 /** La misma app, pero el acceso lo valida el servidor. Los datos del día siguen en el teléfono. */
 class ServidorActivity : MainActivity() {
-    private val servidor by lazy { Servidor(applicationContext) }
+    private val servidor by lazy { Servidor.de(applicationContext) }
 
     private val datos by lazy { ViewModelProvider(this)[PrototipoViewModel::class.java] }
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        if (Build.VERSION.SDK_INT >= 33) requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), 1)
+        seguirDentro()
+    }
+
+    /** Quien no cerró sesión entra sin volver a poner nada. */
+    private fun seguirDentro() {
+        val s = servidor.abierta() ?: return
+        val acceso = ViewModelProvider(this)[AccesoViewModel::class.java]
+        ServidorActivity.negocio = s.negocio
+        acceso.entrarDesdeServidor(Cuenta(0, negocioDe(s.negocio), s.rol, s.nombre, s.cliente))
+        if (!servidor.escuchando) sincronizar(s)
+        lifecycleScope.launch {
+            if (!servidor.sigueActivo(s)) {
+                servidor.salir()
+                datos.desconectar()
+                acceso.cerrarSesion()
+                Toast.makeText(this@ServidorActivity, "Tu acceso ya no está activo.", Toast.LENGTH_LONG).show()
+            }
+        }
+    }
+
+    private fun sincronizar(s: Servidor.Abierta) {
+        val contexto = applicationContext
+        servidor.sincronizar(s.negocio, s.rol, s.cliente, datos) { mensaje ->
+            Toast.makeText(contexto, mensaje, Toast.LENGTH_LONG).show()
+        }
+    }
 
     @Composable
     override fun PantallaAcceso(
@@ -58,9 +92,9 @@ class ServidorActivity : MainActivity() {
     ) {
         Acceso(servidor, datos, acceso, abrir) { idNegocio, cuenta ->
             negocio = idNegocio
-            servidor.sincronizar(idNegocio, cuenta.rol, cuenta.vinculoId, datos) { mensaje ->
-                Toast.makeText(this, mensaje, Toast.LENGTH_LONG).show()
-            }
+            val sesion = Servidor.Abierta(idNegocio, cuenta.nombre, cuenta.rol, cuenta.vinculoId)
+            servidor.recordarSesion(sesion)
+            sincronizar(sesion)
             acceso.entrarDesdeServidor(cuenta)
             entro(cuenta)
         }

@@ -1,14 +1,18 @@
 package mx.tortilleria.app
 
 import mx.tortilleria.app.core.calculo.EntregaFechada
+import mx.tortilleria.app.core.calculo.MovimientoInsumo
+import mx.tortilleria.app.core.calculo.TipoMovimiento
 import mx.tortilleria.app.core.calculo.Reporte
 import mx.tortilleria.app.core.calculo.Sincronia
 import mx.tortilleria.app.core.modelo.Corte
 import mx.tortilleria.app.core.modelo.Entrega
 import mx.tortilleria.app.core.modelo.EstadoPago
 import mx.tortilleria.app.core.modelo.FormaPago
+import mx.tortilleria.app.core.modelo.Insumo
 import mx.tortilleria.app.core.modelo.Tienda
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Test
 
 class SincroniaTest {
@@ -44,6 +48,22 @@ class SincroniaTest {
         assertEquals(38_000L, del.tiendas[0].saldoAnteriorCentavos)
         assertEquals(listOf(2), del.entregas.map { it.id })
         assertEquals(listOf(true), del.pagos.map { it.anterior })
+    }
+
+    @Test
+    fun `lo que quedo ayer, o su correccion, es con lo que se empieza hoy`() {
+        val masa = Insumo("masa", "Masa", 50_000, 800, existenciaInicialG = 150_000)
+        fun mov(tipo: TipoMovimiento, gramos: Long, dia: Int) = MovimientoInsumo("masa", tipo, gramos, "2026-12-$dia")
+        val movimientos = listOf(
+            mov(TipoMovimiento.ENTRADA, 50_000, 12),
+            mov(TipoMovimiento.CONTEO, 90_000, 13),
+            mov(TipoMovimiento.CORRECCION, 80_000, 13),
+            mov(TipoMovimiento.ENTRADA, 20_000, 14),
+        )
+        val hoy = Sincronia.insumos(listOf(masa), movimientos, "2026-12-14")[0]
+        assertEquals(80_000L, hoy.existenciaInicialG)
+        assertEquals(20_000L, hoy.entradasG)
+        assertNull(hoy.existenciaFinalG)
     }
 
     @Test

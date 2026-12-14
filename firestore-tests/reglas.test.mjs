@@ -189,6 +189,46 @@ test('la ruta se cierra una vez y solo la propia', async () => {
   assert.equal(await leer(encargado, `${N}/routes/r1`), SI);
 });
 
+test('insumos: se cuenta una vez y solo el dueño corrige', async () => {
+  const mov = { insumoId: 'masa', tipo: 'conteo', gramos: 100000, fecha: '2026-12-14', userId: 'enc' };
+  const id = 'conteo_2026-12-14_masa';
+  assert.equal(await crear(repartidor, `${N}/supplyMovements`, id, { ...mov, userId: 'rep' }), NO);
+  assert.equal(await crear(encargado, `${N}/supplyMovements`, 'otro', mov), NO);
+  assert.equal(await crear(encargado, `${N}/supplyMovements`, id, mov), SI);
+  assert.equal(await cambiar(encargado, `${N}/supplyMovements/${id}`, { gramos: 1 }), NO);
+  assert.equal(await crear(encargado, `${N}/supplyMovements`, 'c1', { ...mov, tipo: 'correccion' }), NO);
+  assert.equal(await crear(dueno, `${N}/supplyMovements`, 'c1', { ...mov, tipo: 'correccion', userId: 'duenoUno' }), SI);
+});
+
+test('rendimientos y precio son del dueño; el fondo, del encargado', async () => {
+  assert.equal(await crear(encargado, `${N}/config`, 'tortilleria', { precioMostrador: 100 }), NO);
+  assert.equal(await crear(dueno, `${N}/config`, 'tortilleria', { precioMostrador: 2200 }), SI);
+  assert.equal(await leer(encargado, `${N}/config/tortilleria`), SI);
+  assert.equal(await crear(repartidor, `${N}/days`, '2026-12-14', { fondo: 1 }), NO);
+  assert.equal(await crear(encargado, `${N}/days`, '2026-12-14', { fondo: 50000 }), SI);
+  await crear('admin', `${N}/cashCuts`, '2026-12-14', { diferencia: 0 });
+  assert.equal(await cambiar(encargado, `${N}/days/2026-12-14`, { fondo: 1 }), NO);
+});
+
+test('el encargado ve lo que salió de la caja, no los demás gastos', async () => {
+  const gasto = (id, deCaja) => crear(dueno, `${N}/expenses`, id, { userId: 'duenoUno', centavos: 100, deCaja });
+  assert.equal(await gasto('g1', true), SI);
+  assert.equal(await gasto('g2', false), SI);
+  assert.equal(await leer(encargado, `${N}/expenses/g1`), SI);
+  assert.equal(await leer(encargado, `${N}/expenses/g2`), NO);
+  assert.equal(await leer(repartidor, `${N}/expenses/g1`), NO);
+});
+
+test('el repartidor pide cambios de su carga y solo ve los suyos', async () => {
+  const pedido = { loadId: 'l1', anteriorG: 40000, nuevoG: 38000, motivo: 'faltó', estado: 'pendiente', userId: 'rep' };
+  assert.equal(await crear(repartidor, `${N}/changeRequests`, 'p-rep', pedido), NO); // sin decir quién es
+  assert.equal(await crear(repartidor, `${N}/changeRequests`, 'p-rep', { ...pedido, porRepartidor: true }), SI);
+  assert.equal(await crear(repartidor, `${N}/changeRequests`, 'p-ins', { ...pedido, porRepartidor: true, insumoId: 'masa' }), NO);
+  assert.equal(await cambiar(repartidor, `${N}/changeRequests/p-rep`, { estado: 'aprobada' }), NO);
+  assert.equal(await leer(repartidor, `${N}/changeRequests/p-rep`), SI);
+  assert.equal(await leer(repartidor, `${N}/changeRequests/s1`), NO);
+});
+
 test('la jornada lleva la hora del servidor y es de cada quien', async () => {
   assert.equal(await crear(encargado, `${N}/shifts`, 'j0', { userId: 'enc', horaServidor: 'ayer' }), NO);
   assert.equal(await crearConHora(encargado, `${N}/shifts/j1`, { userId: 'rep' }, 'horaServidor'), NO);

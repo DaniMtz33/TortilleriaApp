@@ -214,29 +214,42 @@ fun Carga(vm: PrototipoViewModel, atras: () -> Unit) {
 
 @Composable
 private fun ViajeAnotado(vm: PrototipoViewModel, viaje: Viaje) {
+    Tarjeta("${viaje.hora} · ${kilos(viaje.gramos)}") {
+        Text(if (viaje.confirmado) "El repartidor confirmó." else "Falta que confirme el repartidor.")
+        PedirCambio(vm, viaje, porRepartidor = false)
+    }
+}
+
+/** Pedirle al dueño que corrija una carga; lo usan el encargado y el repartidor. */
+@Composable
+fun PedirCambio(vm: PrototipoViewModel, viaje: Viaje, porRepartidor: Boolean) {
     var pidiendo by rememberSaveable(key = "pide-viaje-${viaje.id}") { mutableStateOf(false) }
     var nuevo by rememberSaveable(key = "nuevo-viaje-${viaje.id}") { mutableStateOf("") }
     var motivo by rememberSaveable(key = "motivo-viaje-${viaje.id}") { mutableStateOf("") }
     val ultima = vm.estado.solicitudes.lastOrNull { it.viajeId == viaje.id }
-    Tarjeta("${viaje.hora} · ${kilos(viaje.gramos)}") {
-        Text(if (viaje.confirmado) "El repartidor confirmó." else "Falta que confirme el repartidor.")
-        if (ultima != null) Dato("Pediste cambiar a ${kilos(ultima.nuevoG)}", ultima.estado.texto)
-        if (ultima?.estado == EstadoSolicitud.PENDIENTE) return@Tarjeta
-        if (!pidiendo) {
-            BotonSecundario("Pedir un cambio") { pidiendo = true }
-            return@Tarjeta
+    if (ultima != null) {
+        val quien = when {
+            ultima.porRepartidor == porRepartidor -> "Pediste"
+            ultima.porRepartidor -> "El repartidor pidió"
+            else -> "El encargado pidió"
         }
-        CampoNumero("Cantidad correcta (kg)", nuevo) { nuevo = it }
-        CampoTexto("¿Por qué quieres cambiarlo?", motivo) { motivo = it }
-        val gramos = aGramos(nuevo)
-        BotonGrande("Enviar al dueño", activo = gramos != null && gramos != viaje.gramos && motivo.isNotBlank()) {
-            vm.pedirCambioDeCarga(viaje.id, gramos!!, motivo.trim())
-            pidiendo = false
-            nuevo = ""
-            motivo = ""
-        }
-        BotonSecundario("Cancelar") { pidiendo = false }
+        Dato("$quien cambiar a ${kilos(ultima.nuevoG)}", ultima.estado.texto)
     }
+    if (ultima?.estado == EstadoSolicitud.PENDIENTE) return
+    if (!pidiendo) {
+        BotonSecundario("Pedir un cambio") { pidiendo = true }
+        return
+    }
+    CampoNumero("Cantidad correcta (kg)", nuevo) { nuevo = it }
+    CampoTexto("¿Por qué quieres cambiarlo?", motivo) { motivo = it }
+    val gramos = aGramos(nuevo)
+    BotonGrande("Enviar al dueño", activo = gramos != null && gramos != viaje.gramos && motivo.isNotBlank()) {
+        vm.pedirCambioDeCarga(viaje.id, gramos!!, motivo.trim(), porRepartidor)
+        pidiendo = false
+        nuevo = ""
+        motivo = ""
+    }
+    BotonSecundario("Cancelar") { pidiendo = false }
 }
 
 @Composable

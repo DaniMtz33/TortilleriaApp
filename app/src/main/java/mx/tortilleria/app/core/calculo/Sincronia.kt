@@ -3,6 +3,7 @@ package mx.tortilleria.app.core.calculo
 import mx.tortilleria.app.core.modelo.Entrega
 import mx.tortilleria.app.core.modelo.EstadoPago
 import mx.tortilleria.app.core.modelo.FormaPago
+import mx.tortilleria.app.core.modelo.Insumo
 import mx.tortilleria.app.core.modelo.Pago
 import mx.tortilleria.app.core.modelo.Tienda
 
@@ -24,9 +25,41 @@ data class Reporte(
 /** Un pago ya juntado; [ids] son los reportes que lo forman. */
 data class PagoJunto(val fecha: String, val pago: Pago, val ids: List<Int>)
 
+enum class TipoMovimiento { ENTRADA, CONTEO, CORRECCION }
+
+data class MovimientoInsumo(val insumoId: String, val tipo: TipoMovimiento, val gramos: Long, val fecha: String)
+
+/** Lo que el dueño decide y todos los teléfonos necesitan. */
+data class Ajustes(
+    val rendimientos: Map<String, Long>,
+    val nixtamaliza: Boolean,
+    val precioMostrador: Long,
+)
+
 data class DelServidor(val tiendas: List<Tienda>, val entregas: List<Entrega>, val pagos: List<Pago>)
 
 object Sincronia {
+
+    /**
+     * Con qué se empezó hoy y qué ha pasado, a partir de todo lo anotado.
+     * Cada día termina con lo contado (o corregido); si nadie contó, se arrastra todo.
+     */
+    fun insumos(base: List<Insumo>, movimientos: List<MovimientoInsumo>, hoy: String): List<Insumo> =
+        base.map { insumo ->
+            val dias = movimientos.filter { it.insumoId == insumo.id }.groupBy { it.fecha }
+            fun entradas(dia: List<MovimientoInsumo>) =
+                dia.filter { it.tipo == TipoMovimiento.ENTRADA }.sumOf { it.gramos }
+            fun quedo(dia: List<MovimientoInsumo>) =
+                (dia.lastOrNull { it.tipo == TipoMovimiento.CORRECCION }
+                    ?: dia.lastOrNull { it.tipo == TipoMovimiento.CONTEO })?.gramos
+            var inicial = insumo.existenciaInicialG
+            dias.keys.filter { it < hoy }.sorted().forEach {
+                val dia = dias.getValue(it)
+                inicial = quedo(dia) ?: (inicial + entradas(dia))
+            }
+            val deHoy = dias[hoy].orEmpty()
+            insumo.copy(existenciaInicialG = inicial, entradasG = entradas(deHoy), existenciaFinalG = quedo(deHoy))
+        }
 
     /** El repartidor y la tienda avisan por separado del mismo pago; no se cuenta dos veces (RF-31 a 33). */
     fun juntar(reportes: List<Reporte>): List<PagoJunto> {

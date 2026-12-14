@@ -1,5 +1,6 @@
 package mx.tortilleria.app.feature.delivery
 
+import mx.tortilleria.app.feature.branch.PedirCambio
 import mx.tortilleria.app.core.ui.TurnoTerminado
 import mx.tortilleria.app.core.ui.RenglonGasto
 import mx.tortilleria.app.core.ui.FormularioGasto
@@ -73,6 +74,7 @@ fun MiCarga(vm: PrototipoViewModel, atras: () -> Unit) {
                 Tarjeta("${viaje.hora} · ${kilos(viaje.gramos)}") {
                     if (viaje.confirmado) Text("Confirmada.")
                     else BotonGrande("Sí, recibí ${kilos(viaje.gramos)}") { vm.confirmarViaje(viaje.id) }
+                    if (e.corte == null && e.cierreRuta == null) PedirCambio(vm, viaje, porRepartidor = true)
                 }
             }
         }

@@ -7,7 +7,7 @@
 - PIN de 6 números (propuesta). No se guarda: solo su huella PBKDF2 con sal.
 - 5 intentos fallidos bloquean 5 minutos, para PIN y para códigos.
 - Baja o código nuevo dejan sin efecto el acceso anterior (RF-03).
-- Sin sesión guardada; se cierra tras 5 minutos fuera de la app.
+- La sesión queda abierta hasta que la persona la cierra (pedido del responsable): quien tome el teléfono desbloqueado entra con su cuenta. Conviene que cada teléfono tenga bloqueo de pantalla.
 - QR con 128 bits al azar y sin datos personales; el dueño puede anularlos.
 - Sin permiso de internet, sin copia de respaldo del sistema, fotos en carpeta privada.
 - No hay llaves ni contraseñas en el repositorio; `.gitignore` excluye `google-services.json` y las llaves de firma.
@@ -64,6 +64,12 @@ firebase emulators:start --only auth,firestore,functions --project demo-tortille
 
 En la tortillería, **cargas, sus solicitudes de cambio, entregas, pagos, cierre de ruta y corte ya se guardan en Firestore**. Sin conexión, Firestore los guarda en el teléfono y los sube después.
 
-Todavía solo viven en el teléfono: turnos, insumos, gastos, pedidos, tiendas nuevas y todo el molino. El corte lo calcula la función `hacerCorte` (necesita conexión): carga y ruta salen del servidor, pero producción, fondo y gastos todavía los manda el teléfono del encargado.
+Todavía solo viven en el teléfono: turnos, pedidos, tiendas nuevas, fotos de las notas y todo el molino. El corte lo calcula la función `hacerCorte` (necesita conexión): carga y ruta salen del servidor, pero producción, fondo y gastos todavía los manda el teléfono del encargado.
 
 Falta: proyecto real y `google-services.json`, Google como opción para el dueño y recuperar contraseña.
+
+## Avisos (14 dic 2026)
+
+En la versión con servidor llegan como notificación: solicitudes de cambio (al dueño) y su respuesta (a quien preguntó), cargas y su confirmación, entregas, diferencias, pagos y su respuesta, cierre de ruta y corte. También se guardan ya en Firestore los insumos, el fondo, los gastos y los rendimientos y precio del dueño.
+
+**Límite:** salen mientras la app está abierta o recién dejada en segundo plano. Para que lleguen con la app cerrada hace falta Firebase Cloud Messaging, con un proyecto real y una función que los envíe.

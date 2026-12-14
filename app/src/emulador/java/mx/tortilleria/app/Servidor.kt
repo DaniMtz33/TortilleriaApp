@@ -6,6 +6,7 @@ import com.google.firebase.FirebaseApp
 import com.google.firebase.FirebaseOptions
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.firestore.FirebaseFirestore
+import com.google.firebase.firestore.FirebaseFirestoreException
 import com.google.firebase.functions.FirebaseFunctions
 import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
@@ -38,7 +39,7 @@ private suspend fun <T> Task<T>.esperar(): T = suspendCoroutine { sigue ->
 fun negocioDe(id: String) = if (id.startsWith("molino-")) Negocio.MOLINO else Negocio.TORTILLERIA
 
 /** Todo lo que se le pide al servidor. Con datos de mentira: no hay proyecto real en Google. */
-class Servidor(contexto: Context) {
+class Servidor private constructor(private val contexto: Context) {
     private val app = FirebaseApp.getApps(contexto).firstOrNull() ?: FirebaseApp.initializeApp(
         contexto.applicationContext,
         FirebaseOptions.Builder()
@@ -68,6 +69,7 @@ class Servidor(contexto: Context) {
         enLinea?.cerrar()
         enLinea = null
         auth.signOut()
+        memoria.edit().remove("negocio").remove("nombre").remove("rol").remove("cliente").apply()
     }
 
     /** Cargas, entregas y pagos de la tortillería, según lo que cada rol puede ver. */
@@ -77,7 +79,9 @@ class Servidor(contexto: Context) {
         enLinea = null
         datos.desconectar()
         if (negocioDe(negocio) != Negocio.TORTILLERIA) return
-        enLinea = Sincronizacion(base.document("businesses/$negocio"), funciones, uid, rol, cliente, datos, alFallar)
+        enLinea = Sincronizacion(base.document("businesses/$negocio"), funciones, uid, rol, cliente, datos, alFallar) {
+            avisar(contexto, it)
+        }
     }
 
     // --- Dueño: correo y contraseña ---
@@ -180,7 +184,41 @@ class Servidor(contexto: Context) {
         memoria.edit().putStringSet("personas", lineas.toSet()).apply()
     }
 
-    private companion object {
-        var conectado = false
+    /** Quién dejó la sesión abierta en este teléfono. */
+    data class Abierta(val negocio: String, val nombre: String, val rol: Rol, val cliente: Int?)
+
+    fun abierta(): Abierta? {
+        if (auth.currentUser == null) return null
+        val negocio = memoria.getString("negocio", null) ?: return null
+        return Abierta(
+            negocio, memoria.getString("nombre", "")!!, Rol.valueOf(memoria.getString("rol", null)!!),
+            memoria.getInt("cliente", 0).takeIf { it > 0 },
+        )
+    }
+
+    fun recordarSesion(s: Abierta) {
+        memoria.edit().putString("negocio", s.negocio).putString("nombre", s.nombre)
+            .putString("rol", s.rol.name).putInt("cliente", s.cliente ?: 0).apply()
+    }
+
+    /** Falso solo si el servidor dice que ya no; sin conexión se deja la sesión como está (RF-03). */
+    suspend fun sigueActivo(s: Abierta): Boolean {
+        if (s.rol == Rol.DUENO) return true
+        val uid = auth.currentUser?.uid ?: return false
+        return try {
+            leer(s.negocio, uid) != null
+        } catch (e: FirebaseFirestoreException) {
+            e.code != FirebaseFirestoreException.Code.PERMISSION_DENIED
+        }
+    }
+
+    val escuchando get() = enLinea != null
+
+    companion object {
+        private var conectado = false
+        private var unico: Servidor? = null
+
+        /** Uno solo por proceso: así las escuchas sobreviven si la pantalla se vuelve a crear. */
+        fun de(contexto: Context) = unico ?: Servidor(contexto.applicationContext).also { unico = it }
     }
 }

@@ -77,6 +77,8 @@ data class Solicitud(
     val deDiaAnterior: Boolean = false,
     /** Si es de una carga, su id; entonces [insumoId] va vacío. */
     val viajeId: Int? = null,
+    /** La respuesta le toca a quien preguntó. */
+    val porRepartidor: Boolean = false,
 )
 
 data class Pedido(val tiendaId: Int, val gramos: Long, val fecha: String, val hora: String)

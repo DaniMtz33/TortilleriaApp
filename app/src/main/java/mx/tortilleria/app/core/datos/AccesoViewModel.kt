@@ -2,7 +2,6 @@ package mx.tortilleria.app.core.datos
 
 import android.app.Application
 import android.content.Context
-import android.os.SystemClock
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -16,9 +15,6 @@ import mx.tortilleria.app.core.seguridad.fichaQr
 import org.json.JSONArray
 import org.json.JSONObject
 
-/** Minutos fuera de la app antes de volver a pedir el PIN. */
-private const val MINUTOS_SIN_USO = 5
-
 /**
  * Cuentas y códigos QR guardados en el teléfono. Con Firebase, esto pasa a Authentication,
  * Firestore y una Cloud Function que valida el PIN en el servidor.
@@ -29,8 +25,13 @@ class AccesoViewModel(app: Application) : AndroidViewModel(app) {
     var cuentas by mutableStateOf(leer())
         private set
 
-    /** La sesión no se guarda: al cerrar la app hay que volver a poner el PIN. */
-    private var sesionId by mutableStateOf<Int?>(null)
+    /** La sesión queda abierta hasta que la persona la cierre. */
+    private var sesionId by mutableStateOf(memoria.getInt("sesion", 0).takeIf { it > 0 })
+
+    private fun abrirSesion(id: Int?) {
+        sesionId = id
+        memoria.edit().putInt("sesion", id ?: 0).apply()
+    }
 
     /** Cuenta que ya validó el servidor; tampoco se guarda. */
     private var externa by mutableStateOf<Cuenta?>(null)
@@ -41,27 +42,15 @@ class AccesoViewModel(app: Application) : AndroidViewModel(app) {
         externa = cuenta
     }
 
-    private var salioEn: Long? = null
-
-    fun alSalirDeLaApp() {
-        salioEn = SystemClock.elapsedRealtime()
-    }
-
-    fun alVolver() {
-        val salio = salioEn ?: return
-        if (SystemClock.elapsedRealtime() - salio > MINUTOS_SIN_USO * 60_000L) cerrarSesion()
-        salioEn = null
-    }
-
     fun cerrarSesion() {
-        sesionId = null
+        abrirSesion(null)
         externa = null
     }
 
     fun crearDueno(negocio: Negocio, nombre: String, pin: String): Cuenta? {
         val (nuevas, dueno) = cuentas.crearDueno(negocio, nombre, pin) ?: return null
         guardar(nuevas)
-        sesionId = dueno.id
+        abrirSesion(dueno.id)
         return dueno
     }
 
@@ -72,7 +61,7 @@ class AccesoViewModel(app: Application) : AndroidViewModel(app) {
             guardar(nuevas)
             cuenta
         } ?: return null
-        sesionId = otra.id
+        abrirSesion(otra.id)
         return otra
     }
 
@@ -84,7 +73,7 @@ class AccesoViewModel(app: Application) : AndroidViewModel(app) {
     private fun aplicar(resultado: Pair<Cuentas, Acceso>): Acceso {
         val (nuevas, acceso) = resultado
         guardar(nuevas)
-        if (acceso is Acceso.Entro) sesionId = acceso.cuenta.id
+        if (acceso is Acceso.Entro) abrirSesion(acceso.cuenta.id)
         return acceso
     }
 

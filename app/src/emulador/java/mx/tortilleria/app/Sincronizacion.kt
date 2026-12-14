@@ -1,21 +1,29 @@
 package mx.tortilleria.app
 
 import com.google.android.gms.tasks.Task
+import com.google.firebase.firestore.DocumentChange
 import com.google.firebase.firestore.DocumentReference
 import com.google.firebase.firestore.DocumentSnapshot
 import com.google.firebase.firestore.FieldValue
 import com.google.firebase.firestore.ListenerRegistration
+import com.google.firebase.firestore.MetadataChanges
 import com.google.firebase.firestore.Query
 import com.google.firebase.functions.FirebaseFunctions
 import com.google.firebase.functions.FirebaseFunctionsException
 import java.time.LocalDate
+import java.time.LocalTime
 import java.time.ZoneId
 import kotlin.random.Random
+import mx.tortilleria.app.core.calculo.Ajustes
+import mx.tortilleria.app.core.calculo.Avisos
 import mx.tortilleria.app.core.calculo.EntregaFechada
+import mx.tortilleria.app.core.calculo.MovimientoInsumo
+import mx.tortilleria.app.core.calculo.TipoMovimiento
 import mx.tortilleria.app.core.calculo.PagoJunto
 import mx.tortilleria.app.core.calculo.Reporte
 import mx.tortilleria.app.core.calculo.Sincronia
 import mx.tortilleria.app.core.datos.Nube
+import mx.tortilleria.app.core.modelo.CategoriaGasto
 import mx.tortilleria.app.core.modelo.CierreRuta
 import mx.tortilleria.app.core.modelo.Corte
 import mx.tortilleria.app.core.modelo.Uso
@@ -25,6 +33,8 @@ import mx.tortilleria.app.core.modelo.Entrega
 import mx.tortilleria.app.core.modelo.EstadoPago
 import mx.tortilleria.app.core.modelo.EstadoSolicitud
 import mx.tortilleria.app.core.modelo.FormaPago
+import mx.tortilleria.app.core.modelo.Gasto
+import mx.tortilleria.app.core.modelo.QuienGasta
 import mx.tortilleria.app.core.modelo.Solicitud
 import mx.tortilleria.app.core.modelo.Viaje
 import mx.tortilleria.app.core.seguridad.Rol
@@ -36,10 +46,11 @@ class Sincronizacion(
     private val negocio: DocumentReference,
     private val funciones: FirebaseFunctions,
     private val uid: String,
-    rol: Rol,
+    private val rol: Rol,
     cliente: Int?,
     private val datos: PrototipoViewModel,
     private val alFallar: (String) -> Unit,
+    private val alAvisar: (String) -> Unit,
 ) : Nube {
     private var entregas = emptyList<EntregaFechada>()
     private var pagos = emptyList<PagoJunto>()
@@ -48,8 +59,12 @@ class Sincronizacion(
     private val escuchas = mutableListOf<ListenerRegistration>()
 
     init {
-        datos.nube = this
-        if (rol != Rol.CLIENTE) escucharCargas(rol)
+        datos.conectar(this)
+        if (rol != Rol.CLIENTE) {
+            escucharCargas(rol)
+            escucharGastos(rol)
+        }
+        if (rol == Rol.DUENO || rol == Rol.ENCARGADO) escucharProduccion()
         if (rol != Rol.ENCARGADO) escucharVentas(rol, cliente)
     }
 
@@ -61,13 +76,50 @@ class Sincronizacion(
         var cierres: Query = negocio.collection("routes").whereEqualTo("fecha", hoy())
         if (rol == Rol.REPARTIDOR) cierres = cierres.whereEqualTo("driverId", uid)
         escuchas += escuchar(cierres) { docs -> datos.recibirCierres(docs.mapNotNull { cierreDe(it) }) }
+        var solicitudes: Query = negocio.collection("changeRequests")
+        if (rol == Rol.REPARTIDOR) solicitudes = solicitudes.whereEqualTo("userId", uid)
+        // Las solicitudes se ven las de hoy y las que siguen sin contestar.
+        escuchas += escuchar(solicitudes) { docs ->
+            cambios = docs.mapNotNull { cambioDe(it) }
+                .filter { it.fecha == hoy() || (it.viajeId == null && it.estado == EstadoSolicitud.PENDIENTE) }
+            datos.recibirCargas(viajes, cambios)
+        }
         if (rol == Rol.REPARTIDOR) return
         escuchas += escuchar(negocio.collection("cashCuts").whereEqualTo("fecha", hoy())) { docs ->
             datos.recibirCorte(docs.firstOrNull()?.let { corteDe(it) })
         }
-        escuchas += escuchar(negocio.collection("changeRequests").whereEqualTo("fecha", hoy())) { docs ->
-            cambios = docs.mapNotNull { cambioDe(it) }
-            datos.recibirCargas(viajes, cambios)
+    }
+
+    private fun escucharProduccion() {
+        escuchas += escuchar(negocio.collection("supplyMovements")) { docs ->
+            datos.recibirInsumos(docs.sortedBy { it.getString("hora") }.mapNotNull { movimientoDe(it) })
+        }
+        escuchas += escuchar(negocio.collection("days")) { docs ->
+            datos.recibirFondo(docs.firstOrNull { it.id == hoy() }?.getLong("fondo"))
+        }
+    }
+
+    /** Ajustes del dueño y gastos; cada rol pide solo los que puede ver. */
+    private fun escucharGastos(rol: Rol) {
+        escuchas += escuchar(negocio.collection("config")) { docs ->
+            docs.firstOrNull { it.id == "tortilleria" }?.let { ajustesDe(it) }?.let { datos.recibirAjustes(it) }
+        }
+        val todos = negocio.collection("expenses")
+        val consultas: List<Query> = when (rol) {
+            Rol.DUENO -> listOf(todos)
+            // El encargado además ve lo que salió de la caja, aunque lo anote el dueño.
+            Rol.ENCARGADO -> listOf(todos.whereEqualTo("userId", uid), todos.whereEqualTo("deCaja", true))
+            else -> listOf(todos.whereEqualTo("userId", uid))
+        }
+        val porConsulta = MutableList(consultas.size) { emptyList<DocumentSnapshot>() }
+        consultas.forEachIndexed { i, consulta ->
+            escuchas += escuchar(consulta) { docs ->
+                porConsulta[i] = docs
+                datos.recibirGastos(
+                    porConsulta.flatten().distinctBy { it.id }.sortedBy { it.getString("hora") }
+                        .mapNotNull { gastoDe(it) },
+                )
+            }
         }
     }
 
@@ -90,13 +142,25 @@ class Sincronizacion(
         }
     }
 
-    private fun escuchar(consulta: Query, guardar: (List<DocumentSnapshot>) -> Unit) =
-        consulta.addSnapshotListener { resultado, error ->
+    private fun escuchar(consulta: Query, guardar: (List<DocumentSnapshot>) -> Unit): ListenerRegistration {
+        // Lo que ya estaba al abrir no se avisa: se empieza después de la primera respuesta del servidor.
+        var alDia = false
+        return consulta.addSnapshotListener(MetadataChanges.INCLUDE) { resultado, error ->
             if (error != null) alFallar(NO_SE_PUDO)
             if (resultado != null) {
                 guardar(resultado.documents)
+                if (alDia) resultado.documentChanges.forEach { avisarDe(it) }
+                if (!resultado.metadata.isFromCache) alDia = true
             }
         }
+    }
+
+    private fun avisarDe(cambio: DocumentChange) {
+        val d = cambio.document
+        // Lo que escribe este mismo teléfono no necesita aviso.
+        if (cambio.type == DocumentChange.Type.REMOVED || d.metadata.hasPendingWrites()) return
+        Avisos.de(rol, d.reference.parent.id, d.data, cambio.type == DocumentChange.Type.ADDED)?.let(alAvisar)
+    }
 
     fun cerrar() = escuchas.forEach { it.remove() }
 
@@ -135,16 +199,42 @@ class Sincronizacion(
         Viaje(d.id.toInt(), d.getLong("gramos")!!, d.getString("hora")!!, d.getString("confirmadaPor") != null)
     }.getOrNull()
 
+    private fun movimientoDe(d: DocumentSnapshot): MovimientoInsumo? = runCatching {
+        MovimientoInsumo(
+            d.getString("insumoId")!!, TipoMovimiento.valueOf(d.getString("tipo")!!.uppercase()),
+            d.getLong("gramos")!!, d.getString("fecha")!!,
+        )
+    }.getOrNull()
+
+    private fun ajustesDe(d: DocumentSnapshot): Ajustes? = runCatching {
+        Ajustes(
+            (d.get("rendimientos") as Map<*, *>).entries.associate { it.key as String to (it.value as Number).toLong() },
+            d.getBoolean("nixtamaliza")!!, d.getLong("precioMostrador")!!,
+        )
+    }.getOrNull()
+
+    /** La foto de la nota se queda en el teléfono que la tomó: falta configurar Storage. */
+    private fun gastoDe(d: DocumentSnapshot): Gasto? = runCatching {
+        Gasto(
+            CategoriaGasto.valueOf(d.getString("categoria")!!), d.getLong("centavos")!!, d.getString("nota").orEmpty(),
+            d.getString("fecha")!!, QuienGasta.valueOf(d.getString("quien")!!), d.getBoolean("deCaja") == true,
+            quienPago = d.getString("quienPago").orEmpty(), aQuien = d.getString("aQuien").orEmpty(),
+            foto = if (d.getString("userId") == uid) d.getString("foto").orEmpty() else "",
+        )
+    }.getOrNull()
+
     private fun cambioDe(d: DocumentSnapshot): Solicitud? = runCatching {
         Solicitud(
             id = d.id.toInt(),
-            insumoId = "",
+            insumoId = d.getString("insumoId").orEmpty(),
             anteriorG = d.getLong("anteriorG")!!,
             nuevoG = d.getLong("nuevoG")!!,
             motivo = d.getString("motivo")!!,
             fecha = d.getString("fecha")!!,
             estado = EstadoSolicitud.valueOf(d.getString("estado")!!.uppercase()),
-            viajeId = d.getString("loadId")!!.toInt(),
+            viajeId = d.getString("loadId")?.toInt(),
+            deDiaAnterior = d.getString("fecha")!! < hoy(),
+            porRepartidor = d.getBoolean("porRepartidor") == true,
         )
     }.getOrNull()
 
@@ -177,6 +267,8 @@ class Sincronizacion(
     }.getOrNull()
 
     private fun hoy() = LocalDate.now(ZoneId.of("America/Mexico_City")).toString()
+
+    private fun hora() = LocalTime.now(ZoneId.of("America/Mexico_City")).toString().take(8)
 
     /** Cada teléfono pone su número al azar para no chocar con los de otros. */
     private fun nuevo(coleccion: String) =
@@ -234,34 +326,100 @@ class Sincronizacion(
     override fun confirmarCarga(viajeId: Int) =
         vigilar(negocio.collection("loads").document(viajeId.toString()).update("confirmadaPor", uid))
 
-    override fun pedirCambioDeCarga(viajeId: Int, anteriorG: Long, nuevoG: Long, motivo: String, fecha: String) =
+    override fun pedirCambioDeCarga(
+        viajeId: Int,
+        anteriorG: Long,
+        nuevoG: Long,
+        motivo: String,
+        fecha: String,
+        porRepartidor: Boolean,
+    ) =
         vigilar(
             nuevo("changeRequests").set(
                 mapOf(
-                    "loadId" to viajeId.toString(), "anteriorG" to anteriorG, "nuevoG" to nuevoG,
+                    "loadId" to viajeId.toString(), "porRepartidor" to porRepartidor, "anteriorG" to anteriorG, "nuevoG" to nuevoG,
                     "motivo" to motivo, "fecha" to fecha, "estado" to "pendiente", "userId" to uid,
                 ),
             ),
         )
 
-    /** La respuesta y la corrección van juntas: las reglas no dejan una sin la otra. */
-    override fun resolverCambioDeCarga(solicitudId: Int, aprobar: Boolean) {
+    /** La respuesta y la corrección van juntas: las reglas no dejan una carga corregida sin solicitud. */
+    override fun resolverCambio(solicitudId: Int, aprobar: Boolean) {
         val cambio = cambios.firstOrNull { it.id == solicitudId } ?: return
-        val pedido = negocio.collection("changeRequests").document(solicitudId.toString())
         val lote = negocio.firestore.batch()
-        lote.update(pedido, "estado", if (aprobar) "aprobada" else "rechazada")
-        if (aprobar) {
+        lote.update(
+            negocio.collection("changeRequests").document(solicitudId.toString()),
+            "estado", if (aprobar) "aprobada" else "rechazada",
+        )
+        val carga = cambio.viajeId
+        if (aprobar && carga != null) {
             lote.update(
-                negocio.collection("loads").document(cambio.viajeId.toString()),
+                negocio.collection("loads").document(carga.toString()),
                 mapOf(
                     "gramos" to cambio.nuevoG,
                     "confirmadaPor" to FieldValue.delete(),
                     "correccionId" to solicitudId.toString(),
                 ),
             )
+        } else if (aprobar) {
+            // No se toca el conteo: se anota la corrección de ese día.
+            lote.set(
+                nuevo("supplyMovements"),
+                movimiento(cambio.insumoId, "correccion", cambio.nuevoG, cambio.fecha),
+            )
         }
         vigilar(lote.commit())
     }
+
+    private fun movimiento(insumoId: String, tipo: String, gramos: Long, fecha: String = hoy()) = mapOf(
+        "insumoId" to insumoId, "tipo" to tipo, "gramos" to gramos,
+        "fecha" to fecha, "hora" to hora(), "userId" to uid,
+    )
+
+    override fun entradaInsumo(insumoId: String, gramos: Long) =
+        vigilar(nuevo("supplyMovements").set(movimiento(insumoId, "entrada", gramos)))
+
+    /** El nombre del documento impide contar dos veces el mismo día. */
+    override fun contarInsumo(insumoId: String, gramos: Long) =
+        vigilar(
+            negocio.collection("supplyMovements").document("conteo_${hoy()}_$insumoId")
+                .set(movimiento(insumoId, "conteo", gramos)),
+        )
+
+    override fun pedirCambioDeInsumo(insumoId: String, anteriorG: Long, nuevoG: Long, motivo: String, fecha: String) =
+        vigilar(
+            nuevo("changeRequests").set(
+                mapOf(
+                    "insumoId" to insumoId, "anteriorG" to anteriorG, "nuevoG" to nuevoG,
+                    "motivo" to motivo, "fecha" to fecha, "estado" to "pendiente", "userId" to uid,
+                ),
+            ),
+        )
+
+    override fun fijarFondo(centavos: Long) =
+        vigilar(negocio.collection("days").document(hoy()).set(mapOf("fondo" to centavos, "userId" to uid)))
+
+    override fun gastar(gasto: Gasto) =
+        vigilar(
+            nuevo("expenses").set(
+                mapOf(
+                    "categoria" to gasto.categoria.name, "centavos" to gasto.centavos, "nota" to gasto.nota,
+                    "fecha" to gasto.fecha, "hora" to hora(), "quien" to gasto.quien.name,
+                    "deCaja" to gasto.deCaja, "quienPago" to gasto.quienPago, "aQuien" to gasto.aQuien,
+                    "foto" to gasto.foto, "userId" to uid,
+                ),
+            ),
+        )
+
+    override fun ajustar(ajustes: Ajustes) =
+        vigilar(
+            negocio.collection("config").document("tortilleria").set(
+                mapOf(
+                    "rendimientos" to ajustes.rendimientos, "nixtamaliza" to ajustes.nixtamaliza,
+                    "precioMostrador" to ajustes.precioMostrador,
+                ),
+            ),
+        )
 
     override fun cerrarRuta(devueltoG: Long, mermaG: Long, efectivoCentavos: Long, hora: String) =
         vigilar(

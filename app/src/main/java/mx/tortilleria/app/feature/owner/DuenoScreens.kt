@@ -247,6 +247,7 @@ fun Solicitudes(vm: PrototipoViewModel, atras: () -> Unit) {
             }
             Tarjeta(titulo) {
                 Dato("Día", s.fecha)
+                if (s.viajeId != null) Dato("La pidió", if (s.porRepartidor) "Repartidor" else "Encargado")
                 Dato("Se había guardado", kilos(s.anteriorG))
                 Dato("Quiere cambiarlo a", kilos(s.nuevoG))
                 Text("Motivo: ${s.motivo}")

@@ -70,9 +70,25 @@ service cloud.firestore {
           && datos().salidaServidor == request.time;
       }
 
+      // Se anota, no se cambia. El sobrante se cuenta una vez al día y solo el dueño corrige (RF-13).
       match /supplyMovements/{id} {
         allow read: if esDueno() || es(['encargado']);
-        allow create: if (esDueno() || es(['encargado'])) && datos().userId == uid();
+        allow create: if datos().userId == uid() && datos().gramos is int && datos().gramos >= 0
+          && ((es(['encargado']) && datos().tipo == 'entrada' && datos().gramos > 0)
+            || (es(['encargado']) && datos().tipo == 'conteo'
+                && id == 'conteo_' + datos().fecha + '_' + datos().insumoId)
+            || (esDueno() && datos().tipo == 'correccion'));
+      }
+      // Rendimientos y precio: los decide el dueño.
+      match /config/{id} {
+        allow read: if esDueno() || es(['encargado', 'repartidor']);
+        allow create, update: if esDueno();
+      }
+      // Fondo de caja; con el corte hecho ya no se mueve.
+      match /days/{fecha} {
+        allow read: if esDueno() || es(['encargado']);
+        allow create, update: if es(['encargado']) && datos().fondo is int && datos().fondo >= 0
+          && !exists(/databases/$(database)/documents/businesses/$(b)/cashCuts/$(fecha));
       }
       match /productions/{id} {
         allow read: if esDueno() || es(['encargado']);
@@ -99,8 +115,13 @@ service cloud.firestore {
 
       // El encargado pide, el dueño contesta una vez; lo pedido no se cambia ni se borra.
       match /changeRequests/{id} {
-        allow read: if esDueno() || es(['encargado']);
-        allow create: if es(['encargado']) && datos().userId == uid() && datos().estado == 'pendiente'
+        allow read: if esDueno() || es(['encargado'])
+          || (es(['repartidor']) && resource.data.userId == uid());
+        // El repartidor solo pide sobre cargas; y nadie se hace pasar por el otro al preguntar.
+        allow create: if datos().userId == uid() && datos().estado == 'pendiente'
+          && ((es(['encargado']) && datos().get('porRepartidor', false) == false)
+            || (es(['repartidor']) && datos().get('porRepartidor', false) == true
+                && 'loadId' in datos() && !('insumoId' in datos())))
           && datos().nuevoG is int && datos().nuevoG >= 0 && datos().motivo is string;
         allow update: if esDueno() && resource.data.estado == 'pendiente' && cambiaSolo(['estado'])
           && datos().estado in ['aprobada', 'rechazada'];
@@ -152,7 +173,8 @@ service cloud.firestore {
       }
 
       match /expenses/{id} {
-        allow read: if esDueno() || (es(['encargado', 'repartidor']) && resource.data.userId == uid());
+        allow read: if esDueno() || (es(['encargado', 'repartidor']) && resource.data.userId == uid())
+          || (es(['encargado']) && resource.data.deCaja == true);
         allow create: if (esDueno() || es(['encargado', 'repartidor']))
           && datos().userId == uid() && positivo(datos().centavos);
       }

@@ -8,6 +8,10 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavType
@@ -78,14 +82,8 @@ open class MainActivity : ComponentActivity() {
 
     override fun onResume() {
         super.onResume()
-        ViewModelProvider(this)[AccesoViewModel::class.java].alVolver()
         ViewModelProvider(this)[PrototipoViewModel::class.java].revisarFecha()
         ViewModelProvider(this)[MolinoViewModel::class.java].revisarFecha()
-    }
-
-    override fun onStop() {
-        super.onStop()
-        ViewModelProvider(this)[AccesoViewModel::class.java].alSalirDeLaApp()
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -214,5 +212,14 @@ private fun App(actividad: MainActivity) {
         composable("entregas") { EntregasPorTienda(vm, atras) }
         rutasTienda(vm, ir, atras)
         composable("catalogo") { Catalogo(vm, atras) }
+    }
+
+    // Con la sesión guardada se entra directo; el inicio queda atrás para poder cerrarla.
+    var yaAbrio by rememberSaveable { mutableStateOf(false) }
+    LaunchedEffect(Unit) {
+        if (!yaAbrio) {
+            yaAbrio = true
+            acceso.sesion?.let { nav.navigate(pantallaDe(it)) }
+        }
     }
 }

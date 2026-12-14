@@ -26,6 +26,7 @@
 | 2026-12-13 | Molino: precio de masa por tortillería; precio del maíz junto al rendimiento; reventa de harina sin merma. Supuestos: precio de venta de harina igual para todas y compras de insumos que no salen de la caja del día. | Pedido del responsable; supuestos sin confirmar. | Responsable del proyecto |
 | 2026-12-14 | Acceso en el prototipo con PIN de 6 números guardado en el teléfono, también para el dueño, mientras no haya Firebase. El dueño genera los QR del local, tiendas y tortillerías. Detalle en `docs/seguridad.md`. | Pedido del responsable; la sección 5 pide correo o Google para el dueño y validación en servidor. | Responsable del proyecto |
 | 2026-12-14 | Un mismo dueño puede tener tortillería y molino, con una sola cuenta (mismo PIN o mismo correo). | Aclarado por el responsable. | Responsable del proyecto |
+| 2026-12-14 | La sesión no se cierra sola. El repartidor también puede pedir cambiar su carga; la solicitud avisa al dueño y la respuesta a quien preguntó. | Pedido del responsable. | Responsable del proyecto |
 
 ## Pendientes de la sección 17
 
