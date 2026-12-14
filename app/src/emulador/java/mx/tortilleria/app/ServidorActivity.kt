@@ -1,5 +1,7 @@
 package mx.tortilleria.app
 
+import androidx.compose.ui.text.input.VisualTransformation
+import androidx.compose.material3.TextButton
 import mx.tortilleria.app.core.ui.Huella
 import mx.tortilleria.app.core.ui.BotonHuella
 import mx.tortilleria.app.R
@@ -171,6 +173,8 @@ private fun pedido(): Pedido {
 
 @Composable
 private fun CampoClave(etiqueta: String, valor: String, numeros: Boolean, onCambio: (String) -> Unit) {
+    // Empieza oculta; se puede ver para revisar lo que se escribió.
+    var visible by remember { mutableStateOf(false) }
     OutlinedTextField(
         value = valor,
         onValueChange = { nuevo ->
@@ -179,7 +183,8 @@ private fun CampoClave(etiqueta: String, valor: String, numeros: Boolean, onCamb
         label = { Text(etiqueta) },
         singleLine = true,
         shape = RoundedCornerShape(16.dp),
-        visualTransformation = PasswordVisualTransformation(),
+        visualTransformation = if (visible) VisualTransformation.None else PasswordVisualTransformation(),
+        trailingIcon = { TextButton(onClick = { visible = !visible }) { Text(if (visible) "Ocultar" else "Ver") } },
         keyboardOptions = KeyboardOptions(
             keyboardType = if (numeros) KeyboardType.NumberPassword else KeyboardType.Password,
         ),
