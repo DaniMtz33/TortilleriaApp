@@ -70,6 +70,7 @@ class Sincronizacion(
             escucharGastos(rol)
             escucharTurnos(rol)
         }
+        if (rol == Rol.DUENO) escucharAccesosDeTiendas()
         if (rol == Rol.DUENO || rol == Rol.REPARTIDOR) {
             escuchas += escucharCalcomanias(negocio, datos.calcomanias, alFallar)
         }
@@ -121,6 +122,14 @@ class Sincronizacion(
                 ),
             ),
         )
+
+    private fun escucharAccesosDeTiendas() {
+        escuchas += escuchar(negocio.collection("users").whereEqualTo("rol", "tienda")) { docs ->
+            datos.recibirTiendasConApp(
+                docs.filter { it.getBoolean("activo") == true }.mapNotNull { it.getString("tienda")?.toIntOrNull() }.toSet(),
+            )
+        }
+    }
 
     /** El dueño ve los turnos de todos; cada quien, solo el suyo. */
     private fun escucharTurnos(rol: Rol) {

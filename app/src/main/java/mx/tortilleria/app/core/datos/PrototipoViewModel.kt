@@ -147,8 +147,16 @@ class PrototipoViewModel(app: Application) : AndroidViewModel(app) {
     private var entregasServidor = emptyList<EntregaFechada>()
     private var pagosServidor = emptyList<PagoJunto>()
 
+    private var tiendasConApp = emptySet<Int>()
+
+    /** Las que el dueño ya invitó; las demás no reciben avisos (RF-28). */
+    fun recibirTiendasConApp(ids: Set<Int>) {
+        tiendasConApp = ids
+        estado = estado.copy(tiendas = estado.tiendas.map { it.copy(tieneApp = it.id in ids) })
+    }
+
     fun recibirTiendas(tiendas: List<Tienda>) {
-        estado = estado.copy(tiendas = tiendas)
+        estado = estado.copy(tiendas = tiendas.map { it.copy(tieneApp = it.id in tiendasConApp) })
         recibir(entregasServidor, pagosServidor)
     }
 
@@ -166,6 +174,7 @@ class PrototipoViewModel(app: Application) : AndroidViewModel(app) {
     /** Lo del día pasa a venir del servidor; lo que había en el teléfono se deja de mostrar. */
     fun conectar(nueva: Nube) {
         nube = nueva
+        tiendasConApp = emptySet()
         estado = estado.copy(
             insumos = Estado().insumos, gastos = emptyList(), solicitudes = emptyList(), fondo = null,
             tiendas = emptyList(), pedidos = emptyList(), entregas = emptyList(), pagos = emptyList(),
