@@ -1,5 +1,6 @@
 package mx.tortilleria.app.feature.owner
 
+import mx.tortilleria.app.R
 import mx.tortilleria.app.core.modelo.Gasto
 import mx.tortilleria.app.core.ui.RenglonGasto
 import androidx.compose.ui.unit.dp
@@ -70,18 +71,18 @@ fun ResumenDueno(vm: PrototipoViewModel, ir: (String) -> Unit, atras: () -> Unit
         val diferencias = e.entregas.count { it.confirmacion == Confirmacion.CON_DIFERENCIA }
         if (diferencias > 0) Aviso("Tiendas que reportan diferencia: $diferencias")
         val solicitudes = e.solicitudes.count { it.estado == EstadoSolicitud.PENDIENTE }
-        BotonMenu("✏️", "Solicitudes de cambio ($solicitudes)") { ir("solicitudes") }
-        BotonMenu("💵", "Registrar gasto") { ir("gastosDueno") }
-        BotonMenu("📊", "Gastos del mes") { ir("gastosMes") }
-        BotonMenu("🧮", "Detalle del corte", activo = e.corte != null) { ir("detalleCorte") }
-        BotonMenu("🚚", "Entregas por tienda") { ir("entregas") }
-        BotonMenu("🏦", "Pagos por verificar ($porVerificar)") { ir("pagos") }
-        BotonMenu("📒", "Adeudos por tienda") { ir("adeudos") }
-        BotonMenu("➕", "Alta de tienda") { ir("altaTienda") }
-        BotonMenu("🗓️", "Pedidos (${e.pedidos.size})") { ir("pedidos") }
-        BotonMenu("🏷️", "Precios y rendimientos") { ir("catalogo") }
-        BotonMenu("🔳", "Códigos QR") { ir("qr/TORTILLERIA") }
-        BotonMenu("👥", "Personal y accesos") { ir("personal/TORTILLERIA") }
+        BotonMenu(R.drawable.ic_solicitudes, "Solicitudes de cambio ($solicitudes)") { ir("solicitudes") }
+        BotonMenu(R.drawable.ic_gastos, "Registrar gasto") { ir("gastosDueno") }
+        BotonMenu(R.drawable.ic_gastos_mes, "Gastos del mes") { ir("gastosMes") }
+        BotonMenu(R.drawable.ic_corte, "Detalle del corte", activo = e.corte != null) { ir("detalleCorte") }
+        BotonMenu(R.drawable.ic_entregas, "Entregas por tienda") { ir("entregas") }
+        BotonMenu(R.drawable.ic_pagos, "Pagos por verificar ($porVerificar)") { ir("pagos") }
+        BotonMenu(R.drawable.ic_adeudos, "Adeudos por tienda") { ir("adeudos") }
+        BotonMenu(R.drawable.ic_alta_tienda, "Alta de tienda") { ir("altaTienda") }
+        BotonMenu(R.drawable.ic_pedidos, "Pedidos (${e.pedidos.size})") { ir("pedidos") }
+        BotonMenu(R.drawable.ic_precios, "Precios y rendimientos") { ir("catalogo") }
+        BotonMenu(R.drawable.ic_qr, "Códigos QR") { ir("qr/TORTILLERIA") }
+        BotonMenu(R.drawable.ic_personal, "Personal y accesos") { ir("personal/TORTILLERIA") }
     }
 }
 
@@ -225,7 +226,7 @@ fun ResumenDelMes(gastos: List<Gasto>, atras: () -> Unit) {
             Text("Todavía no hay gastos este mes.")
         } else {
             Tarjeta("En qué se fue") {
-                GraficaBarras(categorias.map { (c, total) -> "${c.dibujo} ${c.texto}" to total })
+                GraficaBarras(categorias.map { (c, total) -> c.texto to total }, categorias.map { (c, _) -> c.dibujo })
             }
         }
         if (retiros > 0) Dato("💸 Retiros de efectivo (aparte)", pesos(retiros))

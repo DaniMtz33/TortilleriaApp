@@ -1,5 +1,8 @@
 package mx.tortilleria.app.core.ui
 
+import androidx.compose.foundation.layout.size
+import androidx.compose.ui.res.painterResource
+import androidx.compose.foundation.Image
 import mx.tortilleria.app.core.modelo.Gasto
 import mx.tortilleria.app.core.modelo.DetalleGasto
 import androidx.compose.foundation.BorderStroke
@@ -27,7 +30,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import mx.tortilleria.app.core.modelo.CategoriaGasto
 
 /** Elegir el dibujo, poner el importe y guardar. */
@@ -64,7 +66,7 @@ fun FormularioGasto(
                         horizontalAlignment = Alignment.CenterHorizontally,
                         verticalArrangement = Arrangement.Center,
                     ) {
-                        Text(categoria.dibujo, fontSize = 30.sp)
+                        Image(painterResource(categoria.dibujo), null, Modifier.size(44.dp))
                         Text(categoria.texto, textAlign = TextAlign.Center, style = MaterialTheme.typography.bodySmall)
                     }
                 }
@@ -101,7 +103,7 @@ fun FormularioGasto(
 @Composable
 fun RenglonGasto(gasto: Gasto, conOrigen: Boolean = false) {
     Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-        Dato("${gasto.categoria.dibujo} ${gasto.categoria.texto}", pesos(gasto.centavos))
+        Dato(gasto.categoria.texto, pesos(gasto.centavos), gasto.categoria.dibujo)
         val detalles = listOfNotNull(
             "${gasto.fecha} · lo anotó: ${gasto.quien.texto}".takeIf { conOrigen },
             gasto.quienPago.takeIf { it.isNotEmpty() }?.let { "Pagó: $it" },
@@ -115,11 +117,11 @@ fun RenglonGasto(gasto: Gasto, conOrigen: Boolean = false) {
 
 /** Barras de un solo color, de mayor a menor, con su importe escrito. */
 @Composable
-fun GraficaBarras(barras: List<Pair<String, Long>>) {
+fun GraficaBarras(barras: List<Pair<String, Long>>, dibujos: List<Int> = emptyList()) {
     val mayor = barras.maxOfOrNull { it.second } ?: return
-    barras.forEach { (nombre, centavos) ->
+    barras.forEachIndexed { i, (nombre, centavos) ->
         Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            Dato(nombre, pesos(centavos))
+            Dato(nombre, pesos(centavos), dibujos.getOrNull(i))
             Box(
                 Modifier
                     .fillMaxWidth((centavos.toFloat() / mayor).coerceAtLeast(0.01f))

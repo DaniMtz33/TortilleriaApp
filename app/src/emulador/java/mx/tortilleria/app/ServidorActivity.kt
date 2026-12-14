@@ -1,5 +1,6 @@
 package mx.tortilleria.app
 
+import mx.tortilleria.app.R
 import android.Manifest
 import android.os.Build
 import android.os.Bundle
@@ -279,11 +280,11 @@ private fun Acceso(
         else -> Pantalla("Tlaxcalli") {
             Portada("Tlaxcalli", if (BuildConfig.EMULADOR) "Versión de prueba con servidor." else "Tu tortillería y tu molino.")
             servidor.conocidas().forEach {
-                BotonMenu("👤", "${it.nombre} · ${it.rol.texto} · ${negocioDe(it.negocio).texto}") {
+                BotonMenu(R.drawable.ic_persona, "${it.nombre} · ${it.rol.texto} · ${negocioDe(it.negocio).texto}") {
                     paso = "pin:${it.negocio}:${it.uid}"
                 }
             }
-            BotonMenu("👑", "Soy el dueño") { paso = "dueno" }
+            BotonMenu(R.drawable.ic_dueno, "Soy el dueño") { paso = "dueno" }
             BotonSecundario("Tengo un código de invitación") { paso = "codigo" }
         }
     }

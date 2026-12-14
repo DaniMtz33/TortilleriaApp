@@ -89,7 +89,7 @@ private fun Encargado(vm: MolinoViewModel, ir: (String) -> Unit, atras: () -> Un
     Pantalla("Encargado del molino", atras) {
         if (e.entradaEncargado == null) {
             Text("Primero escanea el QR del molino.")
-            BotonMenu("📷", "Escanear entrada") { vm.escanearEntrada(QuienGasta.ENCARGADO) }
+            BotonMenu(R.drawable.ic_escanear, "Escanear entrada") { vm.escanearEntrada(QuienGasta.ENCARGADO) }
             return@Pantalla
         }
         Dato("Entrada", e.entradaEncargado)
@@ -98,7 +98,7 @@ private fun Encargado(vm: MolinoViewModel, ir: (String) -> Unit, atras: () -> Un
             TurnoTerminado { vm.continuarTurno(QuienGasta.ENCARGADO) }
             return@Pantalla
         }
-        BotonMenu("📷", "Escanear salida") { vm.escanearSalida(QuienGasta.ENCARGADO) }
+        BotonMenu(R.drawable.ic_escanear, "Escanear salida") { vm.escanearSalida(QuienGasta.ENCARGADO) }
         e.cargas.filter { !it.confirmada }.forEach { carga ->
             Tarjeta("¿Se lleva esto el repartidor? (${carga.hora})") {
                 Dato("Masa", bultos(carga.gramos))
@@ -108,9 +108,9 @@ private fun Encargado(vm: MolinoViewModel, ir: (String) -> Unit, atras: () -> Un
             }
         }
         ProduccionYCorte(vm)
-        BotonMenu("🌽", "Maíz") { ir("molino/maiz") }
-        BotonMenu("🌾", "Harina") { ir("molino/harina") }
-        BotonMenu("💵", "Gastos") { ir("molino/gastos") }
+        BotonMenu(R.drawable.ic_maiz, "Maíz") { ir("molino/maiz") }
+        BotonMenu(R.drawable.ic_harina, "Harina") { ir("molino/harina") }
+        BotonMenu(R.drawable.ic_gastos, "Gastos") { ir("molino/gastos") }
     }
 }
 
@@ -272,7 +272,7 @@ private fun Repartidor(vm: MolinoViewModel, ir: (String) -> Unit, atras: () -> U
     Pantalla("Repartidor de masa", atras) {
         if (e.entradaRepartidor == null) {
             Text("Primero escanea el QR del molino.")
-            BotonMenu("📷", "Escanear entrada") { vm.escanearEntrada(QuienGasta.REPARTIDOR) }
+            BotonMenu(R.drawable.ic_escanear, "Escanear entrada") { vm.escanearEntrada(QuienGasta.REPARTIDOR) }
             return@Pantalla
         }
         Dato("Entrada", e.entradaRepartidor)
@@ -281,19 +281,19 @@ private fun Repartidor(vm: MolinoViewModel, ir: (String) -> Unit, atras: () -> U
             TurnoTerminado { vm.continuarTurno(QuienGasta.REPARTIDOR) }
             return@Pantalla
         }
-        BotonMenu("📷", "Escanear salida") { vm.escanearSalida(QuienGasta.REPARTIDOR) }
+        BotonMenu(R.drawable.ic_escanear, "Escanear salida") { vm.escanearSalida(QuienGasta.REPARTIDOR) }
         Dato("Llevas cargado", bultos(e.cargadaG))
         Dato("Has dejado", bultos(e.dejadaG))
         Dato("Harina que llevas", e.nombrar(e.harinaQueLleva))
         val abierta = e.cierre == null
         val lista = e.cargas.isNotEmpty() && e.cargasConfirmadas
         if (!e.cargasConfirmadas) Aviso("Falta que el encargado confirme tu carga.")
-        BotonMenu("📦", "Escanear carga", activo = abierta) { ir("molino/carga") }
-        BotonMenu("🫓", "Escanear tortillería", activo = abierta && lista) {
+        BotonMenu(R.drawable.ic_carga, "Escanear carga", activo = abierta) { ir("molino/carga") }
+        BotonMenu(R.drawable.ic_tortilleria, "Escanear tortillería", activo = abierta && lista) {
             ir("molino/tortillerias")
         }
-        BotonMenu("💵", "Gastos", activo = abierta) { ir("molino/gastosRuta") }
-        BotonMenu("🏁", "Cierre de ruta", activo = lista) { ir("molino/cierre") }
+        BotonMenu(R.drawable.ic_gastos, "Gastos", activo = abierta) { ir("molino/gastosRuta") }
+        BotonMenu(R.drawable.ic_cierre_ruta, "Cierre de ruta", activo = lista) { ir("molino/cierre") }
     }
 }
 
@@ -326,7 +326,7 @@ private fun Carga(vm: MolinoViewModel, atras: () -> Unit) {
 private fun EscanearTortilleria(vm: MolinoViewModel, elegir: (Int) -> Unit, atras: () -> Unit) {
     Pantalla("Escanear tortillería", atras) {
         Text("En la app real se escanea el QR. Aquí, toca la tortillería.")
-        vm.estado.clientes.forEach { cliente -> BotonMenu("🫓", cliente.nombre) { elegir(cliente.id) } }
+        vm.estado.clientes.forEach { cliente -> BotonMenu(R.drawable.ic_tortilleria, cliente.nombre) { elegir(cliente.id) } }
     }
 }
 
@@ -501,12 +501,12 @@ private fun Dueno(vm: MolinoViewModel, ir: (String) -> Unit, atras: () -> Unit) 
         Tarjeta("Adeudos") {
             e.clientes.forEach { Dato(it.nombre, pesos(e.saldo(it))) }
         }
-        BotonMenu("💵", "Registrar gasto") { ir("molino/gastosDueno") }
-        BotonMenu("📊", "Gastos del mes") { ir("molino/gastosMes") }
-        BotonMenu("🫓", "Tortillerías y sus precios") { ir("molino/alta") }
-        BotonMenu("🏷️", "Maíz, harina y rendimiento") { ir("molino/precio") }
-        BotonMenu("🔳", "Códigos QR") { ir("qr/MOLINO") }
-        BotonMenu("👥", "Personal y accesos") { ir("personal/MOLINO") }
+        BotonMenu(R.drawable.ic_gastos, "Registrar gasto") { ir("molino/gastosDueno") }
+        BotonMenu(R.drawable.ic_gastos_mes, "Gastos del mes") { ir("molino/gastosMes") }
+        BotonMenu(R.drawable.ic_tortilleria, "Tortillerías y sus precios") { ir("molino/alta") }
+        BotonMenu(R.drawable.ic_precios, "Maíz, harina y rendimiento") { ir("molino/precio") }
+        BotonMenu(R.drawable.ic_qr, "Códigos QR") { ir("qr/MOLINO") }
+        BotonMenu(R.drawable.ic_personal, "Personal y accesos") { ir("personal/MOLINO") }
     }
 }
 
@@ -517,7 +517,7 @@ private fun Alta(vm: MolinoViewModel, abrir: (Int) -> Unit, atras: () -> Unit) {
     var precio by rememberSaveable { mutableStateOf("") }
     Pantalla("Tortillerías", atras) {
         Text("Toca una tortillería para cambiar sus precios.")
-        vm.estado.clientes.forEach { cliente -> BotonMenu("🫓", cliente.nombre) { abrir(cliente.id) } }
+        vm.estado.clientes.forEach { cliente -> BotonMenu(R.drawable.ic_tortilleria, cliente.nombre) { abrir(cliente.id) } }
         Tarjeta("Dar de alta") {
             CampoTexto("Nombre", nombre) { nombre = it }
             CampoNumero("Teléfono (10 dígitos)", telefono) { telefono = it }

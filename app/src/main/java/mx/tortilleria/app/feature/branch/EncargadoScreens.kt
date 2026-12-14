@@ -1,5 +1,6 @@
 package mx.tortilleria.app.feature.branch
 
+import mx.tortilleria.app.R
 import mx.tortilleria.app.core.ui.TurnoTerminado
 import mx.tortilleria.app.core.ui.RenglonGasto
 import mx.tortilleria.app.core.ui.FormularioGasto
@@ -37,7 +38,7 @@ fun MenuEncargado(vm: PrototipoViewModel, ir: (String) -> Unit, atras: () -> Uni
     Pantalla("Encargado", atras) {
         if (e.entradaEncargado == null) {
             Text("Primero escanea el QR del local.")
-            BotonMenu("📷", "Escanear entrada") { vm.entradaEncargado() }
+            BotonMenu(R.drawable.ic_escanear, "Escanear entrada") { vm.entradaEncargado() }
         } else {
             Dato("Entrada", e.entradaEncargado)
             if (e.salidaEncargado != null) {
@@ -45,12 +46,12 @@ fun MenuEncargado(vm: PrototipoViewModel, ir: (String) -> Unit, atras: () -> Uni
                 TurnoTerminado { vm.continuarTurno(QuienGasta.ENCARGADO) }
                 return@Pantalla
             }
-            BotonMenu("📷", "Escanear salida") { vm.salidaEncargado() }
+            BotonMenu(R.drawable.ic_escanear, "Escanear salida") { vm.salidaEncargado() }
             ProduccionYCorte(vm)
-            BotonMenu("🌽", "Insumos") { ir("insumos") }
-            BotonMenu("📦", "Carga a reparto") { ir("carga") }
-            BotonMenu("🗓️", "Pedidos (${e.pedidos.size})") { ir("pedidos") }
-            BotonMenu("💵", "Gastos y fondo") { ir("gastos") }
+            BotonMenu(R.drawable.ic_maiz, "Insumos") { ir("insumos") }
+            BotonMenu(R.drawable.ic_carga, "Carga a reparto") { ir("carga") }
+            BotonMenu(R.drawable.ic_pedidos, "Pedidos (${e.pedidos.size})") { ir("pedidos") }
+            BotonMenu(R.drawable.ic_gastos, "Gastos y fondo") { ir("gastos") }
         }
     }
 }

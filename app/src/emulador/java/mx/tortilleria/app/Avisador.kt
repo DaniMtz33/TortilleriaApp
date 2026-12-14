@@ -31,7 +31,8 @@ fun avisar(contexto: Context, mensaje: String) {
         PendingIntent.FLAG_IMMUTABLE,
     )
     val aviso = android.app.Notification.Builder(contexto, CANAL)
-        .setSmallIcon(android.R.drawable.ic_dialog_info)
+        .setSmallIcon(R.drawable.ic_aviso)
+        .setColor(contexto.getColor(R.color.verde_jade))
         .setContentTitle("Tlaxcalli")
         .setContentText(mensaje)
         .setStyle(android.app.Notification.BigTextStyle().bigText(mensaje))

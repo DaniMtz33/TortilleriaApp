@@ -120,20 +120,14 @@ fun Pantalla(titulo: String, atras: (() -> Unit)? = null, contenido: @Composable
     }
 }
 
-/** Opción de menú: dibujo grande y texto, fácil de reconocer y de tocar. */
 @Composable
-fun BotonMenu(dibujo: String, texto: String, activo: Boolean = true, onClick: () -> Unit) =
-    OpcionDeMenu(texto, activo, onClick) { Circulo(dibujo, 48) }
-
-/** Igual, pero con un dibujo propio en lugar de un emoji. */
-@Composable
-fun BotonMenu(@DrawableRes dibujo: Int, texto: String, onClick: () -> Unit) =
-    OpcionDeMenu(texto, true, onClick) {
+fun BotonMenu(@DrawableRes dibujo: Int, texto: String, activo: Boolean = true, onClick: () -> Unit) =
+    OpcionDeMenu(texto, activo, onClick) {
         Box(
             Modifier.size(56.dp).background(MaterialTheme.colorScheme.primaryContainer, CircleShape),
             contentAlignment = Alignment.Center,
         ) {
-            Image(painterResource(dibujo), null, Modifier.size(46.dp))
+            Image(painterResource(dibujo), null, Modifier.size(42.dp))
         }
     }
 
@@ -160,16 +154,6 @@ private fun OpcionDeMenu(texto: String, activo: Boolean, onClick: () -> Unit, di
             Text(texto, Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
             Text("›", fontSize = 28.sp, color = MaterialTheme.colorScheme.secondary)
         }
-    }
-}
-
-@Composable
-private fun Circulo(dibujo: String, medida: Int) {
-    Box(
-        Modifier.size(medida.dp).background(MaterialTheme.colorScheme.primaryContainer, CircleShape),
-        contentAlignment = Alignment.Center,
-    ) {
-        Text(dibujo, fontSize = (medida / 2).sp)
     }
 }
 
@@ -272,8 +256,9 @@ fun CampoTexto(etiqueta: String, valor: String, onCambio: (String) -> Unit) {
 }
 
 @Composable
-fun Dato(nombre: String, valor: String) {
+fun Dato(nombre: String, valor: String, @DrawableRes dibujo: Int? = null) {
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+        dibujo?.let { Image(painterResource(it), null, Modifier.padding(end = 8.dp).size(24.dp)) }
         Text(nombre, Modifier.weight(1f).padding(end = 8.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
         Text(valor, fontWeight = FontWeight.Bold)
     }

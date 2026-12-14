@@ -1,5 +1,6 @@
 package mx.tortilleria.app.core.modelo
 
+import mx.tortilleria.app.R
 import mx.tortilleria.app.core.calculo.Calculos
 
 data class Insumo(
@@ -123,22 +124,22 @@ data class Pago(
     val anterior: Boolean = false,
 )
 
-enum class CategoriaGasto(val dibujo: String, val texto: String) {
-    GAS("🔥", "Gas"),
-    LUZ("💡", "Luz"),
-    AGUA("🚰", "Agua"),
-    RENTA("🏠", "Renta"),
-    SUELDOS("👷", "Sueldos"),
-    JABON("🧼", "Jabón y limpieza"),
-    BOLSAS("🛍️", "Papel y bolsas"),
-    MANTENIMIENTO("🔧", "Arreglos de máquina"),
-    GASOLINA("⛽", "Gasolina"),
-    MOTO("🛵", "Moto o camioneta"),
-    RETIRO("💸", "Retiro de efectivo"),
-    OTRO("➕", "Otro"),
+enum class CategoriaGasto(val dibujo: Int, val texto: String) {
+    GAS(R.drawable.ic_gas, "Gas"),
+    LUZ(R.drawable.ic_luz, "Luz"),
+    AGUA(R.drawable.ic_agua, "Agua"),
+    RENTA(R.drawable.ic_renta, "Renta"),
+    SUELDOS(R.drawable.ic_sueldos, "Sueldos"),
+    JABON(R.drawable.ic_limpieza, "Jabón y limpieza"),
+    BOLSAS(R.drawable.ic_bolsas, "Papel y bolsas"),
+    MANTENIMIENTO(R.drawable.ic_arreglos, "Arreglos de máquina"),
+    GASOLINA(R.drawable.ic_gasolina, "Gasolina"),
+    MOTO(R.drawable.ic_vehiculo, "Moto o camioneta"),
+    RETIRO(R.drawable.ic_retiro, "Retiro de efectivo"),
+    OTRO(R.drawable.ic_otro, "Otro"),
     /** Las compras de insumos se anotan solas al registrar lo que llega. */
-    MAIZ("🌽", "Compra de maíz"),
-    HARINA("🌾", "Compra de harina"),
+    MAIZ(R.drawable.ic_maiz, "Compra de maíz"),
+    HARINA(R.drawable.ic_harina, "Compra de harina"),
 }
 
 enum class QuienGasta(val texto: String) { ENCARGADO("Encargado"), REPARTIDOR("Repartidor"), DUENO("Dueño") }

@@ -1,5 +1,6 @@
 package mx.tortilleria.app.feature.store
 
+import mx.tortilleria.app.R
 import mx.tortilleria.app.core.ui.Cifra
 import mx.tortilleria.app.core.ui.BotonMenu
 import androidx.compose.foundation.horizontalScroll
@@ -60,7 +61,7 @@ private fun ElegirTienda(vm: PrototipoViewModel, ir: (String) -> Unit, atras: ()
     Pantalla("Tienda", atras) {
         Text("Simulado: en la app real se entra con código de invitación y PIN.")
         vm.estado.tiendas.forEach { tienda ->
-            BotonMenu("🏪", tienda.nombre) {
+            BotonMenu(R.drawable.ic_tienda, tienda.nombre) {
                 vm.tiendaEntro(tienda.id)
                 ir("menuTienda/${tienda.id}")
             }
@@ -73,10 +74,10 @@ private fun MenuTienda(vm: PrototipoViewModel, id: Int, ir: (String) -> Unit, at
     val e = vm.estado
     val pendientes = e.entregas.count { it.tiendaId == id && it.confirmacion == Confirmacion.PENDIENTE }
     Pantalla(e.tienda(id).nombre, atras) {
-        BotonMenu("✅", "Entregas por confirmar ($pendientes)") { ir("porConfirmar/$id") }
-        BotonMenu("🕘", "Historial") { ir("historial/$id") }
-        BotonMenu("💰", "Saldo") { ir("saldo/$id") }
-        BotonMenu("🛒", "Nuevo pedido") { ir("pedido/$id") }
+        BotonMenu(R.drawable.ic_por_confirmar, "Entregas por confirmar ($pendientes)") { ir("porConfirmar/$id") }
+        BotonMenu(R.drawable.ic_historial, "Historial") { ir("historial/$id") }
+        BotonMenu(R.drawable.ic_saldo, "Saldo") { ir("saldo/$id") }
+        BotonMenu(R.drawable.ic_nuevo_pedido, "Nuevo pedido") { ir("pedido/$id") }
     }
 }
 

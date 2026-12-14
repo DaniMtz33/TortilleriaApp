@@ -1,5 +1,6 @@
 package mx.tortilleria.app.feature.delivery
 
+import mx.tortilleria.app.R
 import mx.tortilleria.app.feature.branch.PedirCambio
 import mx.tortilleria.app.core.ui.TurnoTerminado
 import mx.tortilleria.app.core.ui.RenglonGasto
@@ -45,7 +46,7 @@ fun MenuRepartidor(vm: PrototipoViewModel, ir: (String) -> Unit, atras: () -> Un
     Pantalla("Repartidor", atras) {
         if (e.entradaRepartidor == null) {
             Text("Primero escanea el QR del local.")
-            BotonMenu("📷", "Escanear entrada") { vm.entradaRepartidor() }
+            BotonMenu(R.drawable.ic_escanear, "Escanear entrada") { vm.entradaRepartidor() }
         } else {
             Dato("Entrada", e.entradaRepartidor)
             if (e.salidaRepartidor != null) {
@@ -53,13 +54,13 @@ fun MenuRepartidor(vm: PrototipoViewModel, ir: (String) -> Unit, atras: () -> Un
                 TurnoTerminado { vm.continuarTurno(QuienGasta.REPARTIDOR) }
                 return@Pantalla
             }
-            BotonMenu("📷", "Escanear salida") { vm.salidaRepartidor() }
-            BotonMenu("📦", "Mi carga") { ir("miCarga") }
-            BotonMenu("🗓️", "Pedidos (${e.pedidos.size})") { ir("pedidos") }
-            BotonMenu("📷", "Escanear tienda", activo = e.viajes.any { it.confirmado } && e.cierreRuta == null) { ir("escanear") }
+            BotonMenu(R.drawable.ic_escanear, "Escanear salida") { vm.salidaRepartidor() }
+            BotonMenu(R.drawable.ic_carga, "Mi carga") { ir("miCarga") }
+            BotonMenu(R.drawable.ic_pedidos, "Pedidos (${e.pedidos.size})") { ir("pedidos") }
+            BotonMenu(R.drawable.ic_escanear, "Escanear tienda", activo = e.viajes.any { it.confirmado } && e.cierreRuta == null) { ir("escanear") }
             if (!e.cargaConfirmada) Text("Te falta confirmar carga en Mi carga.")
-            BotonMenu("💵", "Gastos") { ir("gastosRuta") }
-            BotonMenu("🏁", "Cierre de ruta", activo = e.cargaConfirmada) { ir("cierreRuta") }
+            BotonMenu(R.drawable.ic_gastos, "Gastos") { ir("gastosRuta") }
+            BotonMenu(R.drawable.ic_cierre_ruta, "Cierre de ruta", activo = e.cargaConfirmada) { ir("cierreRuta") }
         }
     }
 }
@@ -87,7 +88,7 @@ fun MiCarga(vm: PrototipoViewModel, atras: () -> Unit) {
 fun EscanearTienda(vm: PrototipoViewModel, elegir: (Int) -> Unit, atras: () -> Unit) {
     Pantalla("Escanear tienda", atras) {
         Text("Simulado: toca la tienda como si escanearas su calcomanía.")
-        vm.estado.tiendas.forEach { tienda -> BotonMenu("🏪", tienda.nombre) { elegir(tienda.id) } }
+        vm.estado.tiendas.forEach { tienda -> BotonMenu(R.drawable.ic_tienda, tienda.nombre) { elegir(tienda.id) } }
     }
 }
 

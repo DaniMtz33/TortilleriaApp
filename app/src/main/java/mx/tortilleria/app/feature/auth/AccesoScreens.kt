@@ -1,5 +1,6 @@
 package mx.tortilleria.app.feature.auth
 
+import mx.tortilleria.app.R
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
@@ -75,8 +76,8 @@ fun Inicio(
     Pantalla("Tlaxcalli") {
         if (cuenta == null) {
             Portada("Tlaxcalli", "Entra con tu cuenta.")
-            BotonMenu("🫓", "Tortillería") { ir("entrar/${Negocio.TORTILLERIA.name}") }
-            BotonMenu("🌽", "Molino de masa") { ir("entrar/${Negocio.MOLINO.name}") }
+            BotonMenu(R.drawable.ic_tortilleria, "Tortillería") { ir("entrar/${Negocio.TORTILLERIA.name}") }
+            BotonMenu(R.drawable.ic_molino, "Molino de masa") { ir("entrar/${Negocio.MOLINO.name}") }
             BotonSecundario("Tengo un código de invitación") { ir("codigo") }
         } else {
             Portada("Hola, ${cuenta.nombre}", "${cuenta.rol.texto} · ${cuenta.negocio.texto}")
@@ -131,7 +132,7 @@ fun EntrarNegocio(
         } else {
             Text("¿Quién eres?")
             acceso.cuentas.lista.filter { it.negocio == negocio && it.activa && !it.pendiente }.forEach {
-                BotonMenu(if (it.rol == Rol.DUENO) "👑" else "👤", "${it.nombre} · ${it.rol.texto}") { elegir(it.id) }
+                BotonMenu(if (it.rol == Rol.DUENO) R.drawable.ic_dueno else R.drawable.ic_persona, "${it.nombre} · ${it.rol.texto}") { elegir(it.id) }
             }
             Text("¿No apareces? Pide tu código al dueño y entra con \"Tengo un código\".")
         }

@@ -1,5 +1,6 @@
 package mx.tortilleria.app.feature.auth
 
+import mx.tortilleria.app.R
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.material3.Text
@@ -78,7 +79,7 @@ data class PuntoQr(val titulo: String, val tipo: String, val id: Int = 0)
 fun ListaQr(puntos: List<PuntoQr>, abrir: (PuntoQr) -> Unit, atras: () -> Unit) {
     Pantalla("Códigos QR", atras) {
         Text("Toca uno para verlo, imprimirlo o cambiarlo.")
-        puntos.forEach { punto -> BotonMenu("🔳", punto.titulo) { abrir(punto) } }
+        puntos.forEach { punto -> BotonMenu(R.drawable.ic_qr, punto.titulo) { abrir(punto) } }
     }
 }
 
