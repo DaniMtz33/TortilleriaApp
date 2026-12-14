@@ -177,8 +177,21 @@ private fun CampoClave(etiqueta: String, valor: String, numeros: Boolean, onCamb
     )
 }
 
-/** Al menos nombre y apellido. */
-private fun nombreCompleto(texto: String) = texto.trim().split(' ').count { it.isNotEmpty() } >= 2
+/**
+ * Los tres campos del nombre. Devuelve "nombres|paterno|materno", o nulo mientras falte
+ * el nombre o el apellido paterno (hay quien no tiene materno).
+ */
+@Composable
+private fun camposNombre(): String? {
+    var nombres by rememberSaveable { mutableStateOf("") }
+    var paterno by rememberSaveable { mutableStateOf("") }
+    var materno by rememberSaveable { mutableStateOf("") }
+    CampoTexto("Nombre(s)", nombres) { nombres = it.replace("|", "") }
+    CampoTexto("Apellido paterno", paterno) { paterno = it.replace("|", "") }
+    CampoTexto("Apellido materno", materno) { materno = it.replace("|", "") }
+    if (nombres.isBlank() || paterno.isBlank()) return null
+    return listOf(nombres, paterno, materno).joinToString("|") { it.trim() }
+}
 
 private fun cuentaDe(persona: Persona) =
     Cuenta(0, negocioDe(persona.negocio), persona.rol, persona.nombre, persona.cliente)
@@ -221,19 +234,18 @@ private fun Acceso(
 
     when {
         cuenta != null -> Pantalla("Tlaxcalli") {
-            var nombreDueno by remember { mutableStateOf(servidor.nombreDueno()) }
+            var falta by remember { mutableStateOf(servidor.faltaNombreDueno()) }
             val esDueno = cuenta.rol == Rol.DUENO
-            val nombre = if (esDueno && nombreDueno.isNotEmpty()) nombreDueno else cuenta.nombre
-            // Las cuentas de antes no tienen nombre: se pregunta una sola vez.
-            if (esDueno && nombreDueno.isEmpty()) {
-                var escrito by rememberSaveable { mutableStateOf("") }
+            val nombre = servidor.nombreDueno().takeIf { esDueno && !falta } ?: cuenta.nombre
+            // Se pregunta una sola vez.
+            if (esDueno && falta) {
                 Portada("¿Cómo te llamas?", "Así te saluda la app.")
-                CampoTexto("Nombre completo", escrito) { escrito = it }
+                val escrito = camposNombre()
                 if (red.error.isNotEmpty()) Aviso(red.error)
-                BotonGrande("Guardar mi nombre", activo = nombreCompleto(escrito) && !red.ocupado) {
+                BotonGrande("Guardar mi nombre", activo = escrito != null && !red.ocupado) {
                     red.hacer {
-                        servidor.guardarNombreDueno(escrito)
-                        nombreDueno = servidor.nombreDueno()
+                        servidor.guardarNombreDueno(escrito!!)
+                        falta = servidor.faltaNombreDueno()
                     }
                 }
                 return@Pantalla
@@ -321,23 +333,22 @@ private fun EntradaDueno(
     var correo by rememberSaveable { mutableStateOf("") }
     var clave by remember { mutableStateOf("") }
     var nueva by rememberSaveable { mutableStateOf(false) }
-    var nombre by rememberSaveable { mutableStateOf("") }
     Pantalla(if (nueva) "Crear cuenta" else "Soy el dueño", atras) {
         Negocio.entries.forEach {
             if (it == negocio) BotonGrande("✓ ${it.texto}") {} else BotonSecundario(it.texto) { negocio = it }
         }
-        if (nueva) CampoTexto("Nombre completo", nombre) { nombre = it }
+        val nombre = if (nueva) camposNombre() else null
         CampoTexto("Correo", correo) { correo = it.trim() }
         CampoClave("Contraseña (8 o más)", clave, false) { clave = it }
         if (red.error.isNotEmpty()) Aviso(red.error)
         val listo = "@" in correo && clave.length >= 8 && !red.ocupado
         fun entrar() = red.hacer {
-            val id = servidor.entrarDueno(negocio, correo, clave, nombre.trim().takeIf { nueva })
+            val id = servidor.entrarDueno(negocio, correo, clave, nombre)
             clave = ""
             dentro(id, Cuenta(0, negocio, Rol.DUENO, servidor.nombreDueno()))
         }
         if (nueva) {
-            BotonGrande("Crear mi cuenta", activo = listo && nombreCompleto(nombre)) { entrar() }
+            BotonGrande("Crear mi cuenta", activo = listo && nombre != null) { entrar() }
             BotonSecundario("Ya tengo cuenta") { nueva = false }
         } else {
             BotonGrande("Entrar", activo = listo) { entrar() }
