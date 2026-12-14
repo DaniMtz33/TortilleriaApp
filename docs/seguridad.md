@@ -1,0 +1,65 @@
+# Revisión de seguridad (14 dic 2026, prototipo sin servidor)
+
+## Ya protegido
+
+- Cada quien entra con su cuenta y solo llega a las pantallas de su rol (RF-02).
+- El dueño crea su PIN; personal y clientes usan un código de un solo uso y ponen su PIN.
+- PIN de 6 números (propuesta). No se guarda: solo su huella PBKDF2 con sal.
+- 5 intentos fallidos bloquean 5 minutos, para PIN y para códigos.
+- Baja o código nuevo dejan sin efecto el acceso anterior (RF-03).
+- Sin sesión guardada; se cierra tras 5 minutos fuera de la app.
+- QR con 128 bits al azar y sin datos personales; el dueño puede anularlos.
+- Sin permiso de internet, sin copia de respaldo del sistema, fotos en carpeta privada.
+- No hay llaves ni contraseñas en el repositorio; `.gitignore` excluye `google-services.json` y las llaves de firma.
+
+## Todavía NO protege (no usar con datos reales)
+
+| Riesgo | Se resuelve con |
+|---|---|
+| El PIN se valida en el teléfono: con acceso técnico se pueden cambiar cuentas y datos | Cloud Function y reglas de Firestore |
+| El bloqueo por intentos se evita cambiando la hora del teléfono | Hora del servidor |
+| Entrada, salida y entregas no leen el QR: se toca un botón | Lectura con cámara (ML Kit) y validación en servidor (fase 3) |
+| No hay ubicación ni detección de ubicación simulada (RNF-05) | Fase 3 |
+| Ventas, entregas, pagos y salidas del día se pierden si se cierra la app; en el molino la harina cargada sí queda descontada | Firestore sin conexión |
+| El dueño entra con PIN y no con correo o Google (sección 5) | Firebase Authentication |
+| La versión instalada es de depuración | Versión firmada antes del piloto |
+
+## Para conectar Firebase (lo hace el responsable del proyecto)
+
+1. Decidir el nombre de la app (pendiente 4): el identificador `mx.tortilleria.app` queda ligado al proyecto.
+2. Crear en console.firebase.google.com dos proyectos, desarrollo y producción.
+3. Agregar la app Android y descargar `google-services.json` a `app/` (no se sube al repositorio).
+4. Cloud Functions necesita el plan de pago por uso (Blaze, con tarjeta); poner una alerta de presupuesto.
+
+Para avanzar antes de eso se puede usar el Emulator Suite de Firebase en esta computadora, sin cuenta ni cobro.
+
+## Reglas de acceso de Firestore (14 dic 2026)
+
+`firestore.rules` cubre la tortillería según las secciones 4 y 8. La app todavía no usa Firebase. Para probarlas:
+
+```
+firebase emulators:exec --only firestore --project demo-tortilleria "node --test firestore-tests/reglas.test.mjs"
+```
+
+Pendiente para las Cloud Functions: calcular el corte y los saldos, revisar que el precio de cada entrega sea el vigente, reabrir un turno marcado por error y mandar avisos. El molino no está en el modelo de datos (sección 8): faltan sus colecciones y reglas.
+
+## Funciones de acceso (14 dic 2026)
+
+`functions/` tiene `crearInvitacion`, `renovarInvitacion`, `darDeBaja`, `canjearInvitacion` y `entrarConPin`. El PIN se guarda con scrypt y sal, y el bloqueo usa la hora del servidor. Pruebas:
+
+```
+firebase emulators:exec --only auth,firestore,functions --project demo-tortilleria "node --test firestore-tests/funciones.test.mjs"
+```
+
+Falta antes de publicar: activar App Check (RNF-04), decidir si los códigos caducan, y revisar que quien conozca el identificador de una persona puede bloquearla 5 minutos fallando a propósito.
+
+## Versión con servidor (14 dic 2026)
+
+La variante `emulador` ("Tortillería (servidor)", paquete aparte) entra contra los emuladores de Firebase: el dueño con correo y contraseña, personal y clientes con código y PIN. Solo corre en el emulador de Android (usa `10.0.2.2`). Los datos del día siguen en el teléfono.
+
+```
+firebase emulators:start --only auth,firestore,functions --project demo-tortilleria
+./gradlew installEmulador
+```
+
+Falta: proyecto real y `google-services.json`, Google como opción para el dueño, recuperar contraseña y guardar en Firestore los datos del día.

@@ -1,0 +1,201 @@
+package mx.tortilleria.app.core.modelo
+
+import mx.tortilleria.app.core.calculo.Calculos
+
+data class Insumo(
+    val id: String,
+    val nombre: String,
+    val pesoBultoG: Long,
+    val rendimiento: Long,
+    val existenciaInicialG: Long,
+    val entradasG: Long = 0,
+    val existenciaFinalG: Long? = null,
+) {
+    val consumoG: Long?
+        get() = existenciaFinalG?.let { Calculos.consumo(existenciaInicialG, entradasG, it) }
+
+    fun corregir(solicitud: Solicitud) =
+        if (solicitud.deDiaAnterior) {
+            val ajuste = solicitud.nuevoG - solicitud.anteriorG
+            copy(existenciaInicialG = (existenciaInicialG + ajuste).coerceAtLeast(0))
+        } else {
+            copy(existenciaFinalG = solicitud.nuevoG)
+        }
+
+    val uso get() = consumoG?.let { Uso(nombre, it, Calculos.produccion(it, rendimiento)) }
+
+    /** Lo que queda hoy es con lo que se empieza mañana. Sin conteo, se arrastra todo. */
+    fun diaSiguiente() = copy(
+        existenciaInicialG = existenciaFinalG ?: (existenciaInicialG + entradasG),
+        entradasG = 0,
+        existenciaFinalG = null,
+    )
+}
+
+data class Tienda(
+    val id: Int,
+    val nombre: String,
+    val telefono: String,
+    val precioCentavos: Long,
+    val saldoAnteriorCentavos: Long = 0,
+    val tieneApp: Boolean = false,
+    val anteriores: List<Movimiento> = emptyList(),
+)
+
+/** Historial inventado de días anteriores. */
+data class Movimiento(val fecha: String, val detalle: String)
+
+enum class Confirmacion(val texto: String) {
+    PENDIENTE("Sin confirmar"),
+    CONFIRMADA("Confirmada"),
+    CON_DIFERENCIA("Con diferencia"),
+}
+
+enum class EstadoSolicitud(val texto: String) {
+    PENDIENTE("Esperando al dueño"),
+    APROBADA("Aprobada"),
+    RECHAZADA("Rechazada"),
+}
+
+/** Kilos que se lleva el repartidor en una salida. */
+data class Viaje(val id: Int, val gramos: Long, val hora: String, val confirmado: Boolean = false)
+
+/** Si se corrigen los kilos, el repartidor tiene que volver a confirmarlos (RF-09). */
+fun List<Viaje>.corregir(id: Int, gramos: Long) =
+    map { if (it.id == id) it.copy(gramos = gramos, confirmado = false) else it }
+
+/** Petición de cambiar un sobrante o una carga ya guardados. El valor anterior se conserva (RF-13). */
+data class Solicitud(
+    val id: Int,
+    val insumoId: String,
+    val anteriorG: Long,
+    val nuevoG: Long,
+    val motivo: String,
+    val fecha: String,
+    val estado: EstadoSolicitud = EstadoSolicitud.PENDIENTE,
+    /** El sobrante que se quiere cambiar ya pasó a ser la existencia inicial. */
+    val deDiaAnterior: Boolean = false,
+    /** Si es de una carga, su id; entonces [insumoId] va vacío. */
+    val viajeId: Int? = null,
+)
+
+data class Pedido(val tiendaId: Int, val gramos: Long, val fecha: String, val hora: String)
+
+enum class FormaPago(val texto: String) {
+    EFECTIVO("Efectivo"),
+    TRANSFERENCIA("Transferencia"),
+    DEPOSITO("Depósito"),
+}
+
+enum class EstadoPago(val texto: String) {
+    POR_VERIFICAR("Por verificar"),
+    CONFIRMADO("Confirmado"),
+    RECHAZADO("Rechazado"),
+}
+
+data class Entrega(
+    val id: Int,
+    val tiendaId: Int,
+    val gramos: Long,
+    val devueltoG: Long,
+    val precioCentavos: Long,
+    val hora: String,
+    val confirmacion: Confirmacion = Confirmacion.PENDIENTE,
+    val recibidoG: Long? = null,
+    val nota: String = "",
+) {
+    val importe get() = Calculos.importe(gramos, precioCentavos)
+    val importeDevuelto get() = Calculos.importe(devueltoG, precioCentavos)
+}
+
+data class Pago(
+    val id: Int,
+    val tiendaId: Int,
+    val centavos: Long,
+    val forma: FormaPago,
+    val conComprobante: Boolean,
+    val estado: EstadoPago,
+    val porRepartidor: Boolean = true,
+    val porTienda: Boolean = false,
+    /** Viene de un día anterior y sigue sin confirmar. */
+    val anterior: Boolean = false,
+)
+
+enum class CategoriaGasto(val dibujo: String, val texto: String) {
+    GAS("🔥", "Gas"),
+    LUZ("💡", "Luz"),
+    AGUA("🚰", "Agua"),
+    RENTA("🏠", "Renta"),
+    SUELDOS("👷", "Sueldos"),
+    JABON("🧼", "Jabón y limpieza"),
+    BOLSAS("🛍️", "Papel y bolsas"),
+    MANTENIMIENTO("🔧", "Arreglos de máquina"),
+    GASOLINA("⛽", "Gasolina"),
+    MOTO("🛵", "Moto o camioneta"),
+    RETIRO("💸", "Retiro de efectivo"),
+    OTRO("➕", "Otro"),
+    /** Las compras de insumos se anotan solas al registrar lo que llega. */
+    MAIZ("🌽", "Compra de maíz"),
+    HARINA("🌾", "Compra de harina"),
+}
+
+enum class QuienGasta(val texto: String) { ENCARGADO("Encargado"), REPARTIDOR("Repartidor"), DUENO("Dueño") }
+
+data class Gasto(
+    val categoria: CategoriaGasto,
+    val centavos: Long,
+    val nota: String,
+    /** aaaa-mm-dd */
+    val fecha: String,
+    val quien: QuienGasta,
+    /** Salió del dinero de la caja (o, si es del repartidor, de lo cobrado en la ruta). */
+    val deCaja: Boolean = true,
+    /** De un día ya cerrado. */
+    val anterior: Boolean = false,
+    val quienPago: String = "",
+    val aQuien: String = "",
+    /** Nombre del archivo con la foto de la nota. */
+    val foto: String = "",
+)
+
+/** Lo que se puede anexar a un gasto; todo es opcional. */
+data class DetalleGasto(
+    val nota: String = "",
+    val quienPago: String = "",
+    val aQuien: String = "",
+    val foto: String = "",
+)
+
+/** Total por categoría de un mes (aaaa-mm), de mayor a menor. Un retiro no es un gasto. */
+fun List<Gasto>.porCategoria(mes: String): List<Pair<CategoriaGasto, Long>> =
+    filter { it.fecha.startsWith(mes) && it.categoria != CategoriaGasto.RETIRO }
+        .groupBy { it.categoria }
+        .map { (categoria, gastos) -> categoria to gastos.sumOf { it.centavos } }
+        .sortedByDescending { it.second }
+
+data class CierreRuta(val devueltoG: Long, val mermaG: Long, val efectivoEntregado: Long)
+
+/** Lo ocupado de un insumo en el día y la tortilla que le corresponde. */
+data class Uso(val nombre: String, val consumoG: Long, val tortillaG: Long)
+
+data class Corte(
+    val hora: String,
+    val producidoG: Long,
+    val cargadoG: Long,
+    val devueltoG: Long,
+    val sobranteInicialG: Long,
+    val sobranteFinalG: Long,
+    val mermaG: Long,
+    val mostradorG: Long,
+    val precioCentavos: Long,
+    val venta: Long,
+    val fondo: Long,
+    val cobros: Long,
+    val gastos: Long,
+    val esperado: Long,
+    val contado: Long,
+    val usos: List<Uso>,
+) {
+    val diferencia get() = Calculos.diferenciaCaja(contado, esperado)
+    val faltaDinero get() = diferencia < 0
+}

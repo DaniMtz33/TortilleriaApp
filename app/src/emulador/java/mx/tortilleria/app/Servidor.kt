@@ -1,0 +1,164 @@
+package mx.tortilleria.app
+
+import android.content.Context
+import com.google.android.gms.tasks.Task
+import com.google.firebase.FirebaseApp
+import com.google.firebase.FirebaseOptions
+import com.google.firebase.auth.FirebaseAuth
+import com.google.firebase.firestore.FirebaseFirestore
+import com.google.firebase.functions.FirebaseFunctions
+import kotlin.coroutines.resume
+import kotlin.coroutines.resumeWithException
+import kotlin.coroutines.suspendCoroutine
+import mx.tortilleria.app.core.seguridad.Negocio
+import mx.tortilleria.app.core.seguridad.Rol
+
+/** Así ve el emulador de Android a la computadora. */
+private const val COMPUTADORA = "10.0.2.2"
+
+/** Una persona que ya entró alguna vez en este teléfono. Nada de esto es secreto. */
+data class Persona(val negocio: String, val uid: String, val nombre: String, val rol: Rol, val cliente: Int?)
+
+data class Empleado(val uid: String, val nombre: String, val rol: String, val activo: Boolean)
+
+/** Respuesta de las funciones de PIN. */
+sealed interface Respuesta {
+    data class Entro(val persona: Persona) : Respuesta
+    data class No(val mensaje: String) : Respuesta
+}
+
+private suspend fun <T> Task<T>.esperar(): T = suspendCoroutine { sigue ->
+    addOnCompleteListener {
+        val error = it.exception
+        if (error == null) sigue.resume(it.result) else sigue.resumeWithException(error)
+    }
+}
+
+fun negocioDe(id: String) = if (id.startsWith("molino-")) Negocio.MOLINO else Negocio.TORTILLERIA
+
+/** Todo lo que se le pide al servidor. Con datos de mentira: no hay proyecto real en Google. */
+class Servidor(contexto: Context) {
+    private val app = FirebaseApp.getApps(contexto).firstOrNull() ?: FirebaseApp.initializeApp(
+        contexto.applicationContext,
+        FirebaseOptions.Builder()
+            .setProjectId("demo-tortilleria")
+            .setApplicationId("1:1:android:1")
+            .setApiKey("A".repeat(39))
+            .build(),
+    )
+    private val auth = FirebaseAuth.getInstance(app)
+    private val base = FirebaseFirestore.getInstance(app)
+    private val funciones = FirebaseFunctions.getInstance(app)
+    private val memoria = contexto.getSharedPreferences("servidor", Context.MODE_PRIVATE)
+
+    init {
+        // Solo se puede configurar una vez por proceso.
+        if (!conectado) {
+            auth.useEmulator(COMPUTADORA, 9099)
+            base.useEmulator(COMPUTADORA, 8080)
+            funciones.useEmulator(COMPUTADORA, 5001)
+            conectado = true
+        }
+    }
+
+    fun salir() = auth.signOut()
+
+    // --- Dueño: correo y contraseña ---
+
+    /** Devuelve el id del negocio; lo crea la primera vez. */
+    suspend fun entrarDueno(negocio: Negocio, correo: String, clave: String, nuevo: Boolean): String {
+        val sesion = if (nuevo) {
+            auth.createUserWithEmailAndPassword(correo, clave).esperar()
+        } else {
+            auth.signInWithEmailAndPassword(correo, clave).esperar()
+        }
+        val uid = sesion.user!!.uid
+        val prefijo = if (negocio == Negocio.MOLINO) "molino" else "tort"
+        val id = "$prefijo-$uid"
+        base.document("businesses/$id").set(mapOf("ownerUid" to uid, "nombre" to negocio.texto)).esperar()
+        return id
+    }
+
+    suspend fun personal(negocio: String): List<Empleado> =
+        base.collection("businesses/$negocio/users").get().esperar().documents.map {
+            Empleado(it.id, it.getString("nombre").orEmpty(), it.getString("rol").orEmpty(), it.getBoolean("activo") == true)
+        }.sortedBy { it.nombre }
+
+    private suspend fun llamar(funcion: String, datos: Map<String, Any?>): Map<*, *> =
+        funciones.getHttpsCallable(funcion).call(datos).esperar().getData() as Map<*, *>
+
+    suspend fun invitar(negocio: String, nombre: String, rol: Rol, cliente: Int?): String {
+        val datos = mutableMapOf<String, Any?>(
+            "negocio" to negocio,
+            "nombre" to nombre,
+            "rol" to if (rol == Rol.CLIENTE) "tienda" else rol.name.lowercase(),
+        )
+        if (rol == Rol.CLIENTE) datos["tienda"] = cliente.toString()
+        return llamar("crearInvitacion", datos)["codigo"] as String
+    }
+
+    suspend fun renovar(negocio: String, uid: String) =
+        llamar("renovarInvitacion", mapOf("negocio" to negocio, "uid" to uid))["codigo"] as String
+
+    suspend fun darDeBaja(negocio: String, uid: String) {
+        llamar("darDeBaja", mapOf("negocio" to negocio, "uid" to uid))
+    }
+
+    // --- Personal y clientes: código y PIN ---
+
+    suspend fun canjear(codigo: String, pin: String) =
+        responder(llamar("canjearInvitacion", mapOf("codigo" to codigo, "pin" to pin)), "Código")
+
+    suspend fun entrar(persona: Persona, pin: String) = responder(
+        llamar("entrarConPin", mapOf("negocio" to persona.negocio, "uid" to persona.uid, "pin" to pin)),
+        "PIN",
+    )
+
+    private suspend fun responder(datos: Map<*, *>, que: String): Respuesta {
+        if (datos["entro"] != true) {
+            val minutos = datos["minutos"] as? Number
+            val quedan = (datos["quedan"] as? Number)?.toInt() ?: 0
+            return Respuesta.No(
+                when {
+                    minutos != null -> "Demasiados intentos. Espera ${minutos.toInt()} minutos."
+                    quedan == 0 -> "Ese acceso ya no sirve. Pide un código nuevo al dueño."
+                    else -> "$que incorrecto. Te quedan $quedan intentos."
+                },
+            )
+        }
+        auth.signInWithCustomToken(datos["token"] as String).esperar()
+        val persona = leer(datos["negocio"] as String, datos["uid"] as String)
+            ?: return Respuesta.No("Ese acceso ya no sirve. Pide un código nuevo al dueño.")
+        recordar(persona)
+        return Respuesta.Entro(persona)
+    }
+
+    /** Nulo si está de baja. */
+    private suspend fun leer(negocio: String, uid: String): Persona? {
+        val doc = base.document("businesses/$negocio/users/$uid").get().esperar()
+        if (doc.getBoolean("activo") != true) return null
+        val rol = doc.getString("rol").orEmpty()
+        return Persona(
+            negocio, uid, doc.getString("nombre").orEmpty(),
+            if (rol == "tienda") Rol.CLIENTE else Rol.valueOf(rol.uppercase()),
+            doc.getString("tienda")?.toIntOrNull(),
+        )
+    }
+
+    fun conocidas(): List<Persona> = memoria.getStringSet("personas", emptySet())!!.mapNotNull {
+        val p = it.split('\n')
+        if (p.size != 5) null else Persona(p[0], p[1], p[2], Rol.valueOf(p[3]), p[4].toIntOrNull())
+    }.sortedBy { it.nombre }
+
+    private fun recordar(persona: Persona) {
+        val otras = conocidas().filterNot { it.negocio == persona.negocio && it.uid == persona.uid }
+        val lineas = (otras + persona).map {
+            listOf(it.negocio, it.uid, it.nombre.replace('\n', ' '), it.rol.name, it.cliente ?: "").joinToString("\n")
+        }
+        memoria.edit().putStringSet("personas", lineas.toSet()).apply()
+    }
+
+    private companion object {
+        var conectado = false
+    }
+}

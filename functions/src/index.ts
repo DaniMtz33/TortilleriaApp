@@ -1,0 +1,166 @@
+/**
+ * Acceso de personal y tiendas (especificación, sección 5): código de invitación de un solo uso y PIN.
+ * El PIN se revisa aquí, con la hora del servidor; el teléfono solo recibe una ficha de Firebase.
+ */
+import { initializeApp } from 'firebase-admin/app';
+import { getAuth } from 'firebase-admin/auth';
+import { getFirestore } from 'firebase-admin/firestore';
+import { setGlobalOptions } from 'firebase-functions/v2';
+import { CallableRequest, HttpsError, onCall } from 'firebase-functions/v2/https';
+import { CASTIGO_MS, INTENTOS, codigoNuevo, guardarPin, huellaDe, pinCorrecto, pinValido } from './pin.js';
+
+initializeApp();
+// Tope de instancias para que un abuso no dispare el cobro.
+setGlobalOptions({ maxInstances: 5 });
+
+const db = () => getFirestore();
+const ROLES = ['encargado', 'repartidor', 'tienda'];
+
+/** Texto corto y sin diagonales, para que sirva como parte de una ruta. */
+function texto(valor: unknown, campo: string, maximo = 80): string {
+  if (typeof valor !== 'string' || !valor.trim() || valor.length > maximo || valor.includes('/')) {
+    throw new HttpsError('invalid-argument', `Falta o no sirve: ${campo}.`);
+  }
+  return valor.trim();
+}
+
+async function exigirDueno(pedido: CallableRequest, negocio: string) {
+  const doc = await db().doc(`businesses/${negocio}`).get();
+  if (!pedido.auth || doc.get('ownerUid') !== pedido.auth.uid) {
+    throw new HttpsError('permission-denied', 'Solo el dueño puede hacer esto.');
+  }
+}
+
+const usuario = (negocio: string, uid: string) => db().doc(`businesses/${negocio}/users/${uid}`);
+const credencial = (negocio: string, uid: string) => db().doc(`businesses/${negocio}/credentials/${uid}`);
+
+async function invitacionPara(negocio: string, uid: string) {
+  const codigo = codigoNuevo();
+  await db().doc(`invitations/${huellaDe(codigo)}`).set({ negocio, uid });
+  return codigo;
+}
+
+/** Deja sin efecto códigos pendientes, PIN y sesiones abiertas (RF-03). */
+async function quitarAcceso(negocio: string, uid: string) {
+  const pendientes = await db().collection('invitations').where('uid', '==', uid).get();
+  await Promise.all([
+    ...pendientes.docs.filter((d) => d.get('negocio') === negocio).map((d) => d.ref.delete()),
+    credencial(negocio, uid).delete(),
+  ]);
+  await getAuth().revokeRefreshTokens(uid).catch((error) => {
+    if (error.code !== 'auth/user-not-found') throw error; // todavía no había entrado nunca
+  });
+}
+
+async function usuarioDe(negocio: string, uid: string) {
+  const doc = await usuario(negocio, uid).get();
+  if (!doc.exists) throw new HttpsError('not-found', 'No existe esa persona.');
+  return doc;
+}
+
+export const crearInvitacion = onCall(async (pedido) => {
+  const negocio = texto(pedido.data?.negocio, 'negocio');
+  await exigirDueno(pedido, negocio);
+  const nombre = texto(pedido.data?.nombre, 'nombre');
+  const rol = texto(pedido.data?.rol, 'rol');
+  if (!ROLES.includes(rol)) throw new HttpsError('invalid-argument', 'Ese rol no existe.');
+  const extra = rol === 'tienda' ? { tienda: texto(pedido.data?.tienda, 'tienda') } : {};
+  const ref = db().collection(`businesses/${negocio}/users`).doc();
+  await ref.set({ nombre, rol, activo: true, ...extra });
+  return { uid: ref.id, codigo: await invitacionPara(negocio, ref.id) };
+});
+
+export const renovarInvitacion = onCall(async (pedido) => {
+  const negocio = texto(pedido.data?.negocio, 'negocio');
+  await exigirDueno(pedido, negocio);
+  const uid = texto(pedido.data?.uid, 'uid', 128);
+  await usuarioDe(negocio, uid);
+  await quitarAcceso(negocio, uid);
+  await usuario(negocio, uid).update({ activo: true });
+  return { codigo: await invitacionPara(negocio, uid) };
+});
+
+export const darDeBaja = onCall(async (pedido) => {
+  const negocio = texto(pedido.data?.negocio, 'negocio');
+  await exigirDueno(pedido, negocio);
+  const uid = texto(pedido.data?.uid, 'uid', 128);
+  await usuarioDe(negocio, uid);
+  await usuario(negocio, uid).update({ activo: false });
+  await quitarAcceso(negocio, uid);
+  return { listo: true };
+});
+
+type Resultado = { entro: true } | { entro: false; quedan: number } | { entro: false; minutos: number };
+
+const minutos = (hasta: number, ahora: number) => Math.ceil((hasta - ahora) / 60_000);
+
+/** Cuenta un intento fallido; al quinto bloquea y vuelve a empezar la cuenta. */
+function castigo(fallos: number) {
+  const bloquea = fallos + 1 >= INTENTOS;
+  return {
+    cambios: { fallos: bloquea ? 0 : fallos + 1, bloqueadoHasta: bloquea ? Date.now() + CASTIGO_MS : 0 },
+    resultado: (bloquea
+      ? { entro: false, minutos: CASTIGO_MS / 60_000 }
+      : { entro: false, quedan: INTENTOS - fallos - 1 }) as Resultado,
+  };
+}
+
+async function responder(resultado: Resultado, negocio: string, uid: string) {
+  if (!resultado.entro) return resultado;
+  return { ...resultado, negocio, uid, token: await getAuth().createCustomToken(uid, { negocio }) };
+}
+
+export const canjearInvitacion = onCall(async (pedido) => {
+  const codigo = texto(pedido.data?.codigo, 'código').toUpperCase();
+  const pin = pedido.data?.pin;
+  if (!pinValido(pin)) throw new HttpsError('invalid-argument', 'Ese PIN no sirve.');
+  const invitacion = db().doc(`invitations/${huellaDe(codigo)}`);
+  // Quien adivina códigos no tiene cuenta todavía: se le cuenta por dirección.
+  const intentos = db().doc(`attempts/${huellaDe(pedido.rawRequest.ip ?? 'sin-ip')}`);
+
+  const { resultado, negocio, uid } = await db().runTransaction(async (tx) => {
+    const [previos, inv] = await Promise.all([tx.get(intentos), tx.get(invitacion)]);
+    const ahora = Date.now();
+    const hasta = previos.get('bloqueadoHasta') ?? 0;
+    if (ahora < hasta) {
+      return { resultado: { entro: false, minutos: minutos(hasta, ahora) } as Resultado, negocio: '', uid: '' };
+    }
+    if (!inv.exists) {
+      const falla = castigo(previos.get('fallos') ?? 0);
+      tx.set(intentos, falla.cambios);
+      return { resultado: falla.resultado, negocio: '', uid: '' };
+    }
+    const de = { negocio: inv.get('negocio') as string, uid: inv.get('uid') as string };
+    tx.set(credencial(de.negocio, de.uid), { ...guardarPin(pin), fallos: 0, bloqueadoHasta: 0 });
+    tx.delete(invitacion);
+    tx.delete(intentos);
+    return { resultado: { entro: true } as Resultado, ...de };
+  });
+  return responder(resultado, negocio, uid);
+});
+
+export const entrarConPin = onCall(async (pedido) => {
+  const negocio = texto(pedido.data?.negocio, 'negocio');
+  const uid = texto(pedido.data?.uid, 'uid', 128);
+  const pin = texto(pedido.data?.pin, 'PIN', 12);
+
+  const resultado = await db().runTransaction(async (tx): Promise<Resultado> => {
+    const [persona, guardada] = await Promise.all([
+      tx.get(usuario(negocio, uid)),
+      tx.get(credencial(negocio, uid)),
+    ]);
+    // La misma respuesta si no existe, está de baja o no tiene PIN.
+    if (persona.get('activo') !== true || !guardada.exists) return { entro: false, quedan: 0 };
+    const ahora = Date.now();
+    const hasta = guardada.get('bloqueadoHasta') ?? 0;
+    if (ahora < hasta) return { entro: false, minutos: minutos(hasta, ahora) };
+    if (pinCorrecto(pin, guardada.get('sal'), guardada.get('huella'))) {
+      tx.update(guardada.ref, { fallos: 0, bloqueadoHasta: 0 });
+      return { entro: true };
+    }
+    const falla = castigo(guardada.get('fallos') ?? 0);
+    tx.update(guardada.ref, falla.cambios);
+    return falla.resultado;
+  });
+  return responder(resultado, negocio, uid);
+});

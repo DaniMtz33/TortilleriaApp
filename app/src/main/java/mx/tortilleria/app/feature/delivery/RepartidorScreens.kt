@@ -1,0 +1,238 @@
+package mx.tortilleria.app.feature.delivery
+
+import mx.tortilleria.app.core.ui.TurnoTerminado
+import mx.tortilleria.app.core.ui.RenglonGasto
+import mx.tortilleria.app.core.ui.FormularioGasto
+import mx.tortilleria.app.core.modelo.QuienGasta
+import mx.tortilleria.app.core.modelo.CategoriaGasto
+import mx.tortilleria.app.core.ui.Cifra
+import mx.tortilleria.app.core.ui.BotonMenu
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
+import mx.tortilleria.app.core.calculo.Calculos
+import mx.tortilleria.app.core.datos.PrototipoViewModel
+import mx.tortilleria.app.core.modelo.FormaPago
+import mx.tortilleria.app.core.ui.Aviso
+import mx.tortilleria.app.core.ui.BotonGrande
+import mx.tortilleria.app.core.ui.BotonSecundario
+import mx.tortilleria.app.core.ui.CampoNumero
+import mx.tortilleria.app.core.ui.CampoTexto
+import mx.tortilleria.app.core.ui.Dato
+import mx.tortilleria.app.core.ui.Pantalla
+import mx.tortilleria.app.core.ui.Tarjeta
+import mx.tortilleria.app.core.ui.aCentavos
+import mx.tortilleria.app.core.ui.aGramos
+import mx.tortilleria.app.core.ui.kilos
+import mx.tortilleria.app.core.ui.pesos
+
+private enum class Pago(val texto: String) { PAGADO("Pagado"), DEBE("A deber"), PARCIAL("Parcial") }
+
+@Composable
+fun MenuRepartidor(vm: PrototipoViewModel, ir: (String) -> Unit, atras: () -> Unit) {
+    val e = vm.estado
+    Pantalla("Repartidor", atras) {
+        if (e.entradaRepartidor == null) {
+            Text("Primero escanea el QR del local.")
+            BotonMenu("📷", "Escanear entrada") { vm.entradaRepartidor() }
+        } else {
+            Dato("Entrada", e.entradaRepartidor)
+            if (e.salidaRepartidor != null) {
+                Dato("Salida", e.salidaRepartidor)
+                TurnoTerminado { vm.continuarTurno(QuienGasta.REPARTIDOR) }
+                return@Pantalla
+            }
+            BotonMenu("📷", "Escanear salida") { vm.salidaRepartidor() }
+            BotonMenu("📦", "Mi carga") { ir("miCarga") }
+            BotonMenu("📷", "Escanear tienda", activo = e.viajes.any { it.confirmado } && e.cierreRuta == null) { ir("escanear") }
+            if (!e.cargaConfirmada) Text("Te falta confirmar carga en Mi carga.")
+            BotonMenu("💵", "Gastos") { ir("gastosRuta") }
+            BotonMenu("🏁", "Cierre de ruta", activo = e.cargaConfirmada) { ir("cierreRuta") }
+        }
+    }
+}
+
+@Composable
+fun MiCarga(vm: PrototipoViewModel, atras: () -> Unit) {
+    val e = vm.estado
+    Pantalla("Mi carga", atras) {
+        if (e.viajes.isEmpty()) {
+            Text("El encargado todavía no anota tu carga.")
+        } else {
+            Cifra("Total de hoy", kilos(e.cargaG ?: 0))
+            e.viajes.asReversed().forEach { viaje ->
+                Tarjeta("${viaje.hora} · ${kilos(viaje.gramos)}") {
+                    if (viaje.confirmado) Text("Confirmada.")
+                    else BotonGrande("Sí, recibí ${kilos(viaje.gramos)}") { vm.confirmarViaje(viaje.id) }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+fun EscanearTienda(vm: PrototipoViewModel, elegir: (Int) -> Unit, atras: () -> Unit) {
+    Pantalla("Escanear tienda", atras) {
+        Text("Simulado: toca la tienda como si escanearas su calcomanía.")
+        vm.estado.tiendas.forEach { tienda -> BotonMenu("🏪", tienda.nombre) { elegir(tienda.id) } }
+    }
+}
+
+@Composable
+fun EntregaYCobro(vm: PrototipoViewModel, tiendaId: Int, terminar: () -> Unit, atras: () -> Unit) {
+    var kilosTexto by rememberSaveable { mutableStateOf("") }
+    var devueltoTexto by rememberSaveable { mutableStateOf("") }
+    var pago by rememberSaveable { mutableStateOf(Pago.PAGADO) }
+    var forma by rememberSaveable { mutableStateOf(FormaPago.EFECTIVO) }
+    var montoTexto by rememberSaveable { mutableStateOf("") }
+    var comprobante by rememberSaveable { mutableStateOf(false) }
+
+    val e = vm.estado
+    val tienda = e.tienda(tiendaId)
+    Pantalla(tienda.nombre, atras) {
+        Dato("Saldo actual", pesos(e.saldo(tienda)))
+        Dato("Precio", pesos(tienda.precioCentavos) + " por kg")
+        CampoNumero("Kilos que entregas", kilosTexto) { kilosTexto = it }
+        CampoNumero("Kilos que regresa la tienda (opcional)", devueltoTexto) { devueltoTexto = it }
+
+        val gramos = aGramos(kilosTexto)
+        val devuelto = if (devueltoTexto.isBlank()) 0L else aGramos(devueltoTexto)
+        val importe = if (gramos != null && devuelto != null) {
+            (Calculos.importe(gramos, tienda.precioCentavos) -
+                Calculos.importe(devuelto, tienda.precioCentavos)).coerceAtLeast(0)
+        } else {
+            0L
+        }
+        Cifra("Total de esta entrega", pesos(importe))
+
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Pago.entries.forEach {
+                FilterChip(selected = pago == it, onClick = { pago = it }, label = { Text(it.texto) })
+            }
+        }
+        if (pago != Pago.DEBE) {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                FormaPago.entries.forEach {
+                    FilterChip(selected = forma == it, onClick = { forma = it }, label = { Text(it.texto) })
+                }
+            }
+            if (forma != FormaPago.EFECTIVO) {
+                BotonSecundario(if (comprobante) "Comprobante adjunto ✓ (quitar)" else "Adjuntar comprobante (simulado)") {
+                    comprobante = !comprobante
+                }
+                Text("El saldo baja cuando el dueño confirme el pago.")
+            }
+        }
+        if (pago == Pago.PARCIAL) CampoNumero("Cuánto paga ($)", montoTexto) { montoTexto = it }
+
+        val pagado = when (pago) {
+            Pago.PAGADO -> importe
+            Pago.DEBE -> 0L
+            Pago.PARCIAL -> aCentavos(montoTexto)
+        }
+        val listo = gramos != null && gramos > 0 && devuelto != null && pagado != null &&
+            (pago != Pago.PARCIAL || pagado > 0)
+        BotonGrande("Confirmar entrega", activo = listo) {
+            vm.entregar(tiendaId, gramos!!, devuelto!!, pagado!!, forma, comprobante)
+            terminar()
+        }
+    }
+}
+
+@Composable
+fun AltaTienda(vm: PrototipoViewModel, atras: () -> Unit) {
+    var nombre by rememberSaveable { mutableStateOf("") }
+    var telefono by rememberSaveable { mutableStateOf("") }
+    var precio by rememberSaveable { mutableStateOf("") }
+    Pantalla("Alta de tienda", atras) {
+        CampoTexto("Nombre de la tienda", nombre) { nombre = it }
+        CampoNumero("Teléfono", telefono) { telefono = it }
+        CampoNumero("Precio por kilo ($)", precio) { precio = it }
+        Text("Al guardar se liga una calcomanía nueva y la ubicación (simulado).")
+        val centavos = aCentavos(precio)
+        BotonGrande("Guardar tienda", activo = nombre.isNotBlank() && centavos != null && centavos > 0) {
+            vm.altaTienda(nombre.trim(), telefono.trim(), centavos!!)
+            atras()
+        }
+    }
+}
+
+@Composable
+fun GastosDeRuta(vm: PrototipoViewModel, atras: () -> Unit) {
+    val e = vm.estado
+    Pantalla("Gastos de ruta", atras) {
+        Cifra("Gastaste hoy", pesos(e.gastosDeRuta))
+        Text("Se descuenta de lo que cobraste en la ruta.")
+        if (e.cierreRuta == null) {
+            FormularioGasto(
+                listOf(CategoriaGasto.GASOLINA, CategoriaGasto.MOTO, CategoriaGasto.BOLSAS, CategoriaGasto.OTRO),
+            ) { categoria, centavos, nota -> vm.gastar(categoria, centavos, nota, QuienGasta.REPARTIDOR) }
+        } else {
+            Text("La ruta ya se cerró.")
+        }
+        e.gastos.filter { !it.anterior && it.quien == QuienGasta.REPARTIDOR }.asReversed().forEach {
+            RenglonGasto(it)
+        }
+    }
+}
+
+@Composable
+fun CierreDeRuta(vm: PrototipoViewModel, atras: () -> Unit) {
+    var devuelto by rememberSaveable { mutableStateOf("") }
+    var merma by rememberSaveable { mutableStateOf("") }
+    var efectivo by rememberSaveable { mutableStateOf("") }
+    val e = vm.estado
+    Pantalla("Cierre de ruta", atras) {
+        Tarjeta("Hoy") {
+            Dato("Cargado", kilos(e.cargaG ?: 0))
+            Dato("Entregado", kilos(e.entregadoG))
+            Dato("Efectivo cobrado", pesos(e.efectivoCobrado))
+            Dato("Gastos de ruta", pesos(e.gastosDeRuta))
+        }
+        val otros = e.pagos.filter { it.forma != FormaPago.EFECTIVO && it.porRepartidor && !it.anterior }
+        if (otros.isNotEmpty()) {
+            Tarjeta("Transferencias y depósitos") {
+                otros.forEach {
+                    Dato(
+                        "${e.tienda(it.tiendaId).nombre} · ${it.forma.texto}" +
+                            if (it.conComprobante) "" else " · sin comprobante",
+                        pesos(it.centavos),
+                    )
+                }
+            }
+        }
+        val cierre = e.cierreRuta
+        if (cierre != null) {
+            val kg = Calculos.cuadreRuta(e.cargaG ?: 0, e.entregadoG, cierre.devueltoG, cierre.mermaG)
+            val dinero = Calculos.cuadreEfectivo(e.efectivoCobrado, cierre.efectivoEntregado, e.gastosDeRuta)
+            Dato("Regresaste", kilos(cierre.devueltoG))
+            Dato("Merma de ruta", kilos(cierre.mermaG))
+            Dato("Efectivo entregado", pesos(cierre.efectivoEntregado))
+            if (kg == 0L) Text("Los kilos cuadran.") else Aviso(
+                if (kg > 0) "Faltan ${kilos(kg)}" else "Sobran ${kilos(-kg)}",
+            )
+            if (dinero == 0L) Text("El efectivo cuadra.") else Aviso(
+                if (dinero > 0) "Falta efectivo: ${pesos(dinero)}" else "Sobra efectivo: ${pesos(-dinero)}",
+            )
+        } else {
+            CampoNumero("Kilos que regresas a la tortillería", devuelto) { devuelto = it }
+            CampoNumero("Merma de ruta (kg)", merma) { merma = it }
+            CampoNumero("Efectivo que entregas en caja ($)", efectivo) { efectivo = it }
+            val gDevuelto = aGramos(devuelto)
+            val gMerma = aGramos(merma)
+            val cEfectivo = aCentavos(efectivo)
+            BotonGrande("Cerrar ruta", activo = gDevuelto != null && gMerma != null && cEfectivo != null) {
+                vm.cerrarRuta(gDevuelto!!, gMerma!!, cEfectivo!!)
+            }
+        }
+    }
+}

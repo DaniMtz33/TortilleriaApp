@@ -1,0 +1,267 @@
+package mx.tortilleria.app.feature.branch
+
+import mx.tortilleria.app.core.ui.TurnoTerminado
+import mx.tortilleria.app.core.ui.RenglonGasto
+import mx.tortilleria.app.core.ui.FormularioGasto
+import mx.tortilleria.app.core.modelo.QuienGasta
+import mx.tortilleria.app.core.modelo.CategoriaGasto
+import mx.tortilleria.app.core.ui.Cifra
+import mx.tortilleria.app.core.ui.BotonMenu
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import mx.tortilleria.app.core.calculo.Calculos
+import mx.tortilleria.app.core.datos.PrototipoViewModel
+import mx.tortilleria.app.core.modelo.EstadoSolicitud
+import mx.tortilleria.app.core.modelo.Insumo
+import mx.tortilleria.app.core.modelo.Viaje
+import mx.tortilleria.app.core.ui.Aviso
+import mx.tortilleria.app.core.ui.BotonGrande
+import mx.tortilleria.app.core.ui.BotonSecundario
+import mx.tortilleria.app.core.ui.CampoNumero
+import mx.tortilleria.app.core.ui.CampoTexto
+import mx.tortilleria.app.core.ui.Dato
+import mx.tortilleria.app.core.ui.Pantalla
+import mx.tortilleria.app.core.ui.Tarjeta
+import mx.tortilleria.app.core.ui.aCentavos
+import mx.tortilleria.app.core.ui.aGramos
+import mx.tortilleria.app.core.ui.kilos
+import mx.tortilleria.app.core.ui.pesos
+
+@Composable
+fun MenuEncargado(vm: PrototipoViewModel, ir: (String) -> Unit, atras: () -> Unit) {
+    val e = vm.estado
+    Pantalla("Encargado", atras) {
+        if (e.entradaEncargado == null) {
+            Text("Primero escanea el QR del local.")
+            BotonMenu("📷", "Escanear entrada") { vm.entradaEncargado() }
+        } else {
+            Dato("Entrada", e.entradaEncargado)
+            if (e.salidaEncargado != null) {
+                Dato("Salida", e.salidaEncargado)
+                TurnoTerminado { vm.continuarTurno(QuienGasta.ENCARGADO) }
+                return@Pantalla
+            }
+            BotonMenu("📷", "Escanear salida") { vm.salidaEncargado() }
+            ProduccionYCorte(vm)
+            BotonMenu("🌽", "Insumos") { ir("insumos") }
+            BotonMenu("📦", "Carga a reparto") { ir("carga") }
+            BotonMenu("💵", "Gastos y fondo") { ir("gastos") }
+        }
+    }
+}
+
+/** Producción y corte juntos, en la pantalla principal (RF-08, RF-11 y RF-12). */
+@Composable
+private fun ProduccionYCorte(vm: PrototipoViewModel) {
+    var inicial by rememberSaveable { mutableStateOf(kilos(vm.estado.sobranteAyerG).removeSuffix(" kg")) }
+    var sobrante by rememberSaveable { mutableStateOf("") }
+    var merma by rememberSaveable { mutableStateOf("") }
+    var contado by rememberSaveable { mutableStateOf("") }
+    val e = vm.estado
+    Tarjeta("Producción y corte de hoy") {
+        e.insumosEnUso.forEach { insumo ->
+            val uso = insumo.uso
+            if (uso == null) {
+                Dato(insumo.nombre, "Falta contar")
+            } else {
+                Dato("${insumo.nombre}: usaste ${kilos(uso.consumoG)}", kilos(uso.tortillaG))
+            }
+        }
+        Cifra("Total de tortilla", kilos(e.producidoG))
+
+        val corte = e.corte
+        if (corte != null) {
+            Text("Corte guardado a las ${corte.hora}. Ya se envió al dueño (simulado).")
+            Dato("Venta de mostrador", kilos(corte.mostradorG))
+            Dato("Dinero esperado", pesos(corte.esperado))
+            Dato("Dinero contado", pesos(corte.contado))
+            Cifra("Diferencia", pesos(corte.diferencia), alerta = corte.diferencia < 0)
+            Text("Mañana empiezas con:")
+            e.insumosEnUso.forEach { Dato(it.nombre, kilos(it.diaSiguiente().existenciaInicialG)) }
+            BotonSecundario("Empezar el día siguiente (prueba)") { vm.nuevoDia() }
+            return@Tarjeta
+        }
+
+        val pendientes = vm.pendientesDeCorte()
+        if (pendientes.isNotEmpty()) {
+            Aviso("Para hacer el corte falta:")
+            pendientes.forEach { Text("• $it") }
+            return@Tarjeta
+        }
+        Dato("Cargado a reparto", kilos(e.cargaG ?: 0))
+        Dato("Regresó el repartidor", kilos(e.cierreRuta?.devueltoG ?: 0))
+        Dato("Efectivo de reparto en caja", pesos(e.cierreRuta?.efectivoEntregado ?: 0))
+        Dato("Gastos", pesos(e.gastosTotal))
+        CampoNumero("Sobrante de ayer que se vende (kg)", inicial) { inicial = it }
+        CampoNumero("Sobrante de hoy (kg)", sobrante) { sobrante = it }
+        CampoNumero("Merma (kg)", merma) { merma = it }
+        CampoNumero("Dinero contado en caja ($)", contado) { contado = it }
+        val gInicial = aGramos(inicial)
+        val gSobrante = aGramos(sobrante)
+        val gMerma = aGramos(merma)
+        val cContado = aCentavos(contado)
+        val completo = gInicial != null && gSobrante != null && gMerma != null && cContado != null
+        // Salidas mayores que entradas: hay un dato mal capturado.
+        val vendidos = if (completo) {
+            Calculos.mostradorGramos(
+                gInicial!!, e.producidoG, e.cargaG ?: 0, e.cierreRuta?.devueltoG ?: 0, gSobrante!!, gMerma!!,
+            )
+        } else {
+            null
+        }
+        if (vendidos != null) {
+            if (vendidos < 0) Aviso("Los kilos no alcanzan. Revisa insumos, sobrante y merma.")
+            else Dato("Kilos vendidos en mostrador", kilos(vendidos))
+        }
+        BotonGrande("Cerrar el corte", activo = vendidos != null && vendidos >= 0) {
+            vm.hacerCorte(gInicial!!, gSobrante!!, gMerma!!, cContado!!)
+        }
+    }
+}
+
+@Composable
+fun Insumos(vm: PrototipoViewModel, atras: () -> Unit) {
+    val e = vm.estado
+    Pantalla("Insumos", atras) {
+        e.insumosEnUso.forEach { insumo ->
+            var entrada by rememberSaveable(key = "entrada-${insumo.id}") { mutableStateOf("") }
+            var conteo by rememberSaveable(key = "conteo-${insumo.id}") { mutableStateOf("") }
+            Tarjeta(insumo.nombre) {
+                Dato("Empezaste con", kilos(insumo.existenciaInicialG))
+                Dato("Sumaste hoy", kilos(insumo.entradasG))
+                Dato("Te sobró", insumo.existenciaFinalG?.let(::kilos) ?: "Falta")
+                insumo.existenciaFinalG?.let { Dato("Mañana empiezas con", kilos(it)) }
+                if (insumo.existenciaFinalG != null) {
+                    CambioDeSobrante(vm, insumo)
+                } else if (e.corte == null) {
+                    CampoNumero("Cuánto llegó (kg)", entrada) { entrada = it }
+                    val gEntrada = aGramos(entrada)
+                    BotonGrande("Sumar", activo = gEntrada != null && gEntrada > 0) {
+                        vm.entradaInsumo(insumo.id, gEntrada!!)
+                        entrada = ""
+                    }
+                    CampoNumero("Cuánto te sobró (kg)", conteo) { conteo = it }
+                    val gConteo = aGramos(conteo)
+                    val excede = gConteo != null && gConteo > insumo.existenciaInicialG + insumo.entradasG
+                    if (excede) Aviso("Queda más de lo que había. Revisa las entradas.")
+                    Text("Revisa bien: solo se puede guardar una vez al día.")
+                    BotonGrande("Guardar lo que sobró", activo = gConteo != null && !excede) {
+                        vm.contarInsumo(insumo.id, gConteo!!)
+                        conteo = ""
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun CambioDeSobrante(vm: PrototipoViewModel, insumo: Insumo) {
+    var pidiendo by rememberSaveable(key = "pide-${insumo.id}") { mutableStateOf(false) }
+    var nuevo by rememberSaveable(key = "nuevo-${insumo.id}") { mutableStateOf("") }
+    var motivo by rememberSaveable(key = "motivo-${insumo.id}") { mutableStateOf("") }
+    val ultima = vm.estado.solicitudes.lastOrNull { it.insumoId == insumo.id }
+    Text("🔒 Guardado. Solo el dueño puede autorizar un cambio.")
+    if (ultima != null) {
+        Dato("Pediste cambiar a ${kilos(ultima.nuevoG)}", ultima.estado.texto)
+    }
+    if (ultima?.estado == EstadoSolicitud.PENDIENTE) return
+    if (!pidiendo) {
+        BotonSecundario("Pedir un cambio") { pidiendo = true }
+        return
+    }
+    CampoNumero("Cantidad correcta (kg)", nuevo) { nuevo = it }
+    CampoTexto("¿Por qué quieres cambiarlo?", motivo) { motivo = it }
+    val gramos = aGramos(nuevo)
+    val excede = gramos != null && gramos > insumo.existenciaInicialG + insumo.entradasG
+    if (excede) Aviso("Queda más de lo que había.")
+    BotonGrande(
+        "Enviar al dueño",
+        activo = gramos != null && !excede && gramos != insumo.existenciaFinalG && motivo.isNotBlank(),
+    ) {
+        vm.pedirCambio(insumo.id, gramos!!, motivo.trim())
+        pidiendo = false
+        nuevo = ""
+        motivo = ""
+    }
+    BotonSecundario("Cancelar") { pidiendo = false }
+}
+
+@Composable
+fun Carga(vm: PrototipoViewModel, atras: () -> Unit) {
+    var texto by rememberSaveable { mutableStateOf("") }
+    val e = vm.estado
+    Pantalla("Carga a reparto", atras) {
+        Cifra("Total que se llevó hoy", kilos(e.cargaG ?: 0))
+        if (e.corte == null && e.cierreRuta == null) {
+            CampoNumero("Llevaré (kg)", texto) { texto = it }
+            val gramos = aGramos(texto)
+            Text("Se guarda con la hora. Para cambiarlo hay que pedir permiso al dueño.")
+            BotonGrande("Anotar carga", activo = gramos != null && gramos > 0) {
+                vm.cargar(gramos!!)
+                texto = ""
+            }
+        } else {
+            Text("La ruta o el corte ya se cerraron.")
+        }
+        e.viajes.asReversed().forEach { ViajeAnotado(vm, it) }
+    }
+}
+
+@Composable
+private fun ViajeAnotado(vm: PrototipoViewModel, viaje: Viaje) {
+    var pidiendo by rememberSaveable(key = "pide-viaje-${viaje.id}") { mutableStateOf(false) }
+    var nuevo by rememberSaveable(key = "nuevo-viaje-${viaje.id}") { mutableStateOf("") }
+    var motivo by rememberSaveable(key = "motivo-viaje-${viaje.id}") { mutableStateOf("") }
+    val ultima = vm.estado.solicitudes.lastOrNull { it.viajeId == viaje.id }
+    Tarjeta("${viaje.hora} · ${kilos(viaje.gramos)}") {
+        Text(if (viaje.confirmado) "El repartidor confirmó." else "Falta que confirme el repartidor.")
+        if (ultima != null) Dato("Pediste cambiar a ${kilos(ultima.nuevoG)}", ultima.estado.texto)
+        if (ultima?.estado == EstadoSolicitud.PENDIENTE) return@Tarjeta
+        if (!pidiendo) {
+            BotonSecundario("Pedir un cambio") { pidiendo = true }
+            return@Tarjeta
+        }
+        CampoNumero("Cantidad correcta (kg)", nuevo) { nuevo = it }
+        CampoTexto("¿Por qué quieres cambiarlo?", motivo) { motivo = it }
+        val gramos = aGramos(nuevo)
+        BotonGrande("Enviar al dueño", activo = gramos != null && gramos != viaje.gramos && motivo.isNotBlank()) {
+            vm.pedirCambioDeCarga(viaje.id, gramos!!, motivo.trim())
+            pidiendo = false
+            nuevo = ""
+            motivo = ""
+        }
+        BotonSecundario("Cancelar") { pidiendo = false }
+    }
+}
+
+@Composable
+fun Gastos(vm: PrototipoViewModel, atras: () -> Unit) {
+    var fondo by rememberSaveable { mutableStateOf("") }
+    val e = vm.estado
+    Pantalla("Gastos y fondo", atras) {
+        Dato("Fondo de caja", e.fondo?.let(::pesos) ?: "Falta")
+        if (e.corte == null) {
+            CampoNumero("Fondo inicial ($)", fondo) { fondo = it }
+            val cFondo = aCentavos(fondo)
+            BotonGrande("Guardar fondo", activo = cFondo != null) {
+                vm.fijarFondo(cFondo!!)
+                fondo = ""
+            }
+        }
+        Cifra("Salió de la caja hoy", pesos(e.gastosTotal))
+        if (e.corte == null) {
+            FormularioGasto(CategoriaGasto.entries - listOf(CategoriaGasto.GASOLINA, CategoriaGasto.MOTO)) {
+                    categoria, centavos, nota ->
+                vm.gastar(categoria, centavos, nota, QuienGasta.ENCARGADO)
+            }
+        }
+        e.gastos.filter { !it.anterior && it.quien == QuienGasta.ENCARGADO }.asReversed().forEach {
+            RenglonGasto(it)
+        }
+    }
+}

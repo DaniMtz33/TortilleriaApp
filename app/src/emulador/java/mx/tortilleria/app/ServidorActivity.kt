@@ -1,0 +1,323 @@
+package mx.tortilleria.app
+
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.unit.dp
+import com.google.firebase.FirebaseNetworkException
+import com.google.firebase.auth.FirebaseAuthException
+import com.google.firebase.functions.FirebaseFunctionsException
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.launch
+import mx.tortilleria.app.core.datos.AccesoViewModel
+import mx.tortilleria.app.core.seguridad.Cuenta
+import mx.tortilleria.app.core.seguridad.DIGITOS_PIN
+import mx.tortilleria.app.core.seguridad.Negocio
+import mx.tortilleria.app.core.seguridad.Rol
+import mx.tortilleria.app.core.seguridad.pinValido
+import mx.tortilleria.app.core.ui.Aviso
+import mx.tortilleria.app.core.ui.BotonGrande
+import mx.tortilleria.app.core.ui.BotonMenu
+import mx.tortilleria.app.core.ui.BotonSecundario
+import mx.tortilleria.app.core.ui.CampoTexto
+import mx.tortilleria.app.core.ui.Dato
+import mx.tortilleria.app.core.ui.Pantalla
+import mx.tortilleria.app.core.ui.Portada
+import mx.tortilleria.app.core.ui.Tarjeta
+
+/** La misma app, pero el acceso lo valida el servidor. Los datos del día siguen en el teléfono. */
+class ServidorActivity : MainActivity() {
+    private val servidor by lazy { Servidor(applicationContext) }
+
+    /** Id del negocio de quien está dentro. */
+    private var negocio = ""
+
+    @Composable
+    override fun PantallaAcceso(
+        acceso: AccesoViewModel,
+        ir: (String) -> Unit,
+        abrir: (Cuenta) -> Unit,
+        entro: (Cuenta) -> Unit,
+        borrarTodo: () -> Unit,
+    ) {
+        Acceso(servidor, acceso, abrir) { idNegocio, cuenta ->
+            negocio = idNegocio
+            acceso.entrarDesdeServidor(cuenta)
+            entro(cuenta)
+        }
+    }
+
+    @Composable
+    override fun PantallaPersonal(
+        acceso: AccesoViewModel,
+        negocio: Negocio,
+        clientes: List<Pair<Int, String>>,
+        atras: () -> Unit,
+    ) {
+        PersonalServidor(servidor, this.negocio, clientes, atras)
+    }
+}
+
+/** Ejecuta un pedido al servidor y convierte los errores en palabras sencillas. */
+private class Pedido(private val lanzar: (suspend () -> Unit) -> Unit) {
+    var ocupado by mutableStateOf(false)
+    var error by mutableStateOf("")
+
+    fun hacer(que: suspend () -> Unit) {
+        if (ocupado) return
+        ocupado = true
+        error = ""
+        lanzar {
+            try {
+                que()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                error = enPalabras(e)
+            } finally {
+                ocupado = false
+            }
+        }
+    }
+
+    private fun enPalabras(e: Exception) = when {
+        e is FirebaseNetworkException -> "No hay conexión con el servidor."
+        e is FirebaseFunctionsException && e.code == FirebaseFunctionsException.Code.UNAVAILABLE ->
+            "No hay conexión con el servidor."
+        e is FirebaseFunctionsException -> e.message ?: "No se pudo."
+        e is FirebaseAuthException && e.errorCode == "ERROR_EMAIL_ALREADY_IN_USE" -> "Ese correo ya tiene cuenta."
+        e is FirebaseAuthException -> "Correo o contraseña incorrectos."
+        else -> "No se pudo. Revisa la conexión."
+    }
+}
+
+@Composable
+private fun pedido(): Pedido {
+    val alcance = rememberCoroutineScope()
+    return remember { Pedido { bloque -> alcance.launch { bloque() } } }
+}
+
+@Composable
+private fun CampoClave(etiqueta: String, valor: String, numeros: Boolean, onCambio: (String) -> Unit) {
+    OutlinedTextField(
+        value = valor,
+        onValueChange = { nuevo ->
+            onCambio(if (numeros) nuevo.filter { it.isDigit() }.take(DIGITOS_PIN) else nuevo.take(100))
+        },
+        label = { Text(etiqueta) },
+        singleLine = true,
+        shape = RoundedCornerShape(16.dp),
+        visualTransformation = PasswordVisualTransformation(),
+        keyboardOptions = KeyboardOptions(
+            keyboardType = if (numeros) KeyboardType.NumberPassword else KeyboardType.Password,
+        ),
+        modifier = Modifier.fillMaxWidth(),
+    )
+}
+
+private fun cuentaDe(persona: Persona) =
+    Cuenta(0, negocioDe(persona.negocio), persona.rol, persona.nombre, persona.cliente)
+
+@Composable
+private fun Acceso(
+    servidor: Servidor,
+    acceso: AccesoViewModel,
+    abrir: (Cuenta) -> Unit,
+    dentro: (String, Cuenta) -> Unit,
+) {
+    var paso by rememberSaveable { mutableStateOf("inicio") }
+    val cuenta = acceso.sesion
+    val red = pedido()
+    val atras = {
+        paso = "inicio"
+        red.error = ""
+    }
+
+    // Sin sesión en la app tampoco queda sesión en el servidor.
+    LaunchedEffect(cuenta == null, paso) {
+        if (cuenta == null && paso == "inicio") servidor.salir()
+    }
+
+    val entrar = { respuesta: Respuesta ->
+        when (respuesta) {
+            is Respuesta.No -> red.error = respuesta.mensaje
+            is Respuesta.Entro -> {
+                paso = "inicio"
+                dentro(respuesta.persona.negocio, cuentaDe(respuesta.persona))
+            }
+        }
+    }
+
+    when {
+        cuenta != null -> Pantalla("Masa y tortilla") {
+            Portada("Hola, ${cuenta.nombre}", "${cuenta.rol.texto} · ${cuenta.negocio.texto}")
+            BotonGrande("Entrar a mi pantalla") { abrir(cuenta) }
+            BotonSecundario("Cerrar sesión") {
+                servidor.salir()
+                acceso.cerrarSesion()
+                atras()
+            }
+        }
+
+        paso == "dueno" -> EntradaDueno(servidor, red, atras) { id, nueva ->
+            paso = "inicio"
+            dentro(id, nueva)
+        }
+
+        paso == "codigo" -> Pantalla("Código de invitación", atras) {
+            var codigo by rememberSaveable { mutableStateOf("") }
+            var pin by remember { mutableStateOf("") }
+            var otra by remember { mutableStateOf("") }
+            CampoTexto("Código que te dio el dueño", codigo) { codigo = it.uppercase().take(8) }
+            CampoClave("Crea tu PIN de $DIGITOS_PIN números", pin, true) { pin = it }
+            CampoClave("Repite tu PIN", otra, true) { otra = it }
+            if (pin.length == DIGITOS_PIN && !pinValido(pin)) Aviso("Ese PIN es muy fácil de adivinar.")
+            if (otra.length == DIGITOS_PIN && otra != pin) Aviso("Los dos PIN no son iguales.")
+            if (red.error.isNotEmpty()) Aviso(red.error)
+            val listo = codigo.length == 8 && pinValido(pin) && pin == otra && !red.ocupado
+            BotonGrande("Activar mi acceso", activo = listo) { red.hacer { entrar(servidor.canjear(codigo, pin)) } }
+        }
+
+        paso.startsWith("pin:") -> {
+            val persona = servidor.conocidas().firstOrNull { "pin:${it.negocio}:${it.uid}" == paso }
+            if (persona == null) {
+                atras()
+            } else {
+                Pantalla(persona.nombre, atras) {
+                    var pin by remember { mutableStateOf("") }
+                    CampoClave("Tu PIN", pin, true) { pin = it }
+                    if (red.error.isNotEmpty()) Aviso(red.error)
+                    BotonGrande("Entrar", activo = pin.length == DIGITOS_PIN && !red.ocupado) {
+                        val escrito = pin
+                        pin = ""
+                        red.hacer { entrar(servidor.entrar(persona, escrito)) }
+                    }
+                }
+            }
+        }
+
+        else -> Pantalla("Masa y tortilla") {
+            Portada("Masa y tortilla", "Versión de prueba con servidor.")
+            servidor.conocidas().forEach {
+                BotonMenu("👤", "${it.nombre} · ${it.rol.texto} · ${negocioDe(it.negocio).texto}") {
+                    paso = "pin:${it.negocio}:${it.uid}"
+                }
+            }
+            BotonMenu("👑", "Soy el dueño") { paso = "dueno" }
+            BotonSecundario("Tengo un código de invitación") { paso = "codigo" }
+        }
+    }
+}
+
+@Composable
+private fun EntradaDueno(
+    servidor: Servidor,
+    red: Pedido,
+    atras: () -> Unit,
+    dentro: (String, Cuenta) -> Unit,
+) {
+    var negocio by rememberSaveable { mutableStateOf(Negocio.TORTILLERIA) }
+    var correo by rememberSaveable { mutableStateOf("") }
+    var clave by remember { mutableStateOf("") }
+    Pantalla("Soy el dueño", atras) {
+        Negocio.entries.forEach {
+            if (it == negocio) BotonGrande("✓ ${it.texto}") {} else BotonSecundario(it.texto) { negocio = it }
+        }
+        CampoTexto("Correo", correo) { correo = it.trim() }
+        CampoClave("Contraseña (8 o más)", clave, false) { clave = it }
+        if (red.error.isNotEmpty()) Aviso(red.error)
+        val listo = "@" in correo && clave.length >= 8 && !red.ocupado
+        fun entrar(nuevo: Boolean) = red.hacer {
+            val id = servidor.entrarDueno(negocio, correo, clave, nuevo)
+            clave = ""
+            dentro(id, Cuenta(0, negocio, Rol.DUENO, correo.substringBefore('@')))
+        }
+        BotonGrande("Entrar", activo = listo) { entrar(false) }
+        BotonSecundario("Crear cuenta nueva") { if (listo) entrar(true) }
+    }
+}
+
+@Composable
+private fun PersonalServidor(
+    servidor: Servidor,
+    negocio: String,
+    clientes: List<Pair<Int, String>>,
+    atras: () -> Unit,
+) {
+    var rol by rememberSaveable { mutableStateOf(Rol.ENCARGADO) }
+    var nombre by rememberSaveable { mutableStateOf("") }
+    var cliente by rememberSaveable { mutableStateOf<Int?>(null) }
+    var gente by remember { mutableStateOf(emptyList<Empleado>()) }
+    // El código solo se conoce al crearlo: el servidor guarda nada más su huella.
+    var recien by rememberSaveable { mutableStateOf("") }
+    val red = pedido()
+    val contexto = LocalContext.current
+    LaunchedEffect(negocio, contexto) { red.hacer { gente = servidor.personal(negocio) } }
+
+    Pantalla("Personal y accesos", atras) {
+        if (red.error.isNotEmpty()) Aviso(red.error)
+        if (recien.isNotEmpty()) {
+            Tarjeta("Código nuevo (se usa una vez)") {
+                Text("Dáselo a la persona ahora; no se vuelve a mostrar.")
+                Dato("Para ${recien.substringBefore('|')}", recien.substringAfter('|'))
+            }
+        }
+        Tarjeta("Invitar") {
+            listOf(Rol.ENCARGADO, Rol.REPARTIDOR, Rol.CLIENTE).forEach {
+                if (it == rol) BotonGrande("✓ ${it.texto}") {} else BotonSecundario(it.texto) { rol = it }
+            }
+            if (rol == Rol.CLIENTE) {
+                Text("¿De qué negocio es?")
+                clientes.forEach { (id, cual) ->
+                    if (id == cliente) BotonGrande("✓ $cual") {} else BotonSecundario(cual) { cliente = id }
+                }
+            }
+            CampoTexto("Nombre de la persona", nombre) { nombre = it }
+            val listo = nombre.isNotBlank() && (rol != Rol.CLIENTE || cliente != null) && !red.ocupado
+            BotonGrande("Crear código de invitación", activo = listo) {
+                red.hacer {
+                    val codigo = servidor.invitar(negocio, nombre, rol, cliente.takeIf { rol == Rol.CLIENTE })
+                    recien = "${nombre.trim()}|$codigo"
+                    nombre = ""
+                    cliente = null
+                    gente = servidor.personal(negocio)
+                }
+            }
+        }
+        if (gente.isEmpty()) Text("Todavía no has invitado a nadie.")
+        gente.forEach { persona ->
+            Tarjeta("${persona.nombre} · ${persona.rol.replaceFirstChar { it.uppercase() }}") {
+                Text(if (persona.activo) "Con acceso o invitado." else "Dado de baja.")
+                BotonSecundario("Nuevo código (cambió de teléfono o olvidó su PIN)") {
+                    red.hacer {
+                        recien = "${persona.nombre}|${servidor.renovar(negocio, persona.uid)}"
+                        gente = servidor.personal(negocio)
+                    }
+                }
+                if (persona.activo) {
+                    BotonSecundario("Dar de baja") {
+                        red.hacer {
+                            servidor.darDeBaja(negocio, persona.uid)
+                            recien = ""
+                            gente = servidor.personal(negocio)
+                        }
+                    }
+                }
+            }
+        }
+    }
+}

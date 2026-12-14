@@ -1,0 +1,89 @@
+// Funciones de acceso contra los emuladores (Auth, Firestore y Functions). Correr desde la raíz:
+//   firebase emulators:exec --only auth,firestore,functions --project demo-tortilleria "node --test firestore-tests/funciones.test.mjs"
+import { test, before } from 'node:test';
+import assert from 'node:assert/strict';
+
+const PROYECTO = 'demo-tortilleria';
+const FIRESTORE = `http://${process.env.FIRESTORE_EMULATOR_HOST ?? '127.0.0.1:8080'}`;
+const AUTH = `http://${process.env.FIREBASE_AUTH_EMULATOR_HOST ?? '127.0.0.1:9099'}`;
+const FUNCIONES = `http://127.0.0.1:5001/${PROYECTO}/us-central1`;
+const BASE = `projects/${PROYECTO}/databases/(default)/documents`;
+
+async function json(url, cuerpo, ficha, metodo = 'POST') {
+  const r = await fetch(url, {
+    method: metodo,
+    headers: { 'Content-Type': 'application/json', ...(ficha ? { Authorization: `Bearer ${ficha}` } : {}) },
+    body: cuerpo ? JSON.stringify(cuerpo) : undefined,
+  });
+  return { estado: r.status, datos: await r.json().catch(() => ({})) };
+}
+
+/** Llama una función como lo hace el SDK del teléfono. */
+async function llamar(nombre, data, ficha) {
+  const { estado, datos } = await json(`${FUNCIONES}/${nombre}`, { data }, ficha);
+  return { estado, ...datos.result, error: datos.error?.status };
+}
+
+const cuentaAuth = (accion, cuerpo) =>
+  json(`${AUTH}/identitytoolkit.googleapis.com/v1/accounts:${accion}?key=prueba`, { ...cuerpo, returnSecureToken: true });
+const canjear = async (token) => (await cuentaAuth('signInWithCustomToken', { token })).datos.idToken;
+const leer = async (ficha, doc) => (await json(`${FIRESTORE}/v1/${BASE}/${doc}`, null, ficha, 'GET')).estado;
+
+let dueno;
+let extrano;
+
+before(async () => {
+  await fetch(`${FIRESTORE}/emulator/v1/${BASE}`, { method: 'DELETE' });
+  const nuevo = async (correo) => (await cuentaAuth('signUp', { email: correo, password: 'solo-para-pruebas' })).datos;
+  const d = await nuevo(`dueno-${Date.now()}@prueba.test`);
+  dueno = d.idToken;
+  extrano = (await nuevo(`otro-${Date.now()}@prueba.test`)).idToken;
+  const alta = await json(`${FIRESTORE}/v1/${BASE}/businesses?documentId=uno`,
+    { fields: { ownerUid: { stringValue: d.localId }, nombre: { stringValue: 'Uno' } } }, dueno);
+  assert.equal(alta.estado, 200);
+});
+
+const invitar = (ficha = dueno) =>
+  llamar('crearInvitacion', { negocio: 'uno', nombre: 'Beto', rol: 'repartidor' }, ficha);
+
+test('solo el dueño invita', async () => {
+  assert.equal((await invitar(extrano)).error, 'PERMISSION_DENIED');
+  assert.equal((await invitar(null)).error, 'PERMISSION_DENIED');
+});
+
+test('canjear, entrar, fallar, bloquear y dar de baja', async () => {
+  const { codigo, uid } = await invitar();
+  assert.equal(codigo.length, 8);
+  assert.equal((await llamar('canjearInvitacion', { codigo, pin: '123456' })).error, 'INVALID_ARGUMENT');
+
+  const primera = await llamar('canjearInvitacion', { codigo, pin: '739104' });
+  assert.equal(primera.entro, true);
+  const ficha = await canjear(primera.token);
+  assert.equal(await leer(ficha, `businesses/uno/users/${uid}`), 200);
+  assert.equal(await leer(ficha, `businesses/uno/credentials/${uid}`), 403);
+  assert.equal((await llamar('canjearInvitacion', { codigo, pin: '739104' })).entro, false); // un solo uso
+
+  const entrar = (pin) => llamar('entrarConPin', { negocio: 'uno', uid, pin });
+  assert.equal((await entrar('739104')).entro, true);
+  assert.equal((await entrar('000111')).quedan, 4);
+  for (let i = 0; i < 3; i++) await entrar('000111');
+  assert.equal((await entrar('000111')).minutos, 5);
+  assert.equal((await entrar('739104')).entro, false); // bloqueado aun con el PIN bueno
+
+  // Cambió de teléfono: el PIN anterior ya no sirve y el código nuevo sí.
+  const renovado = await llamar('renovarInvitacion', { negocio: 'uno', uid }, dueno);
+  assert.equal((await entrar('739104')).entro, false);
+  assert.equal((await llamar('canjearInvitacion', { codigo: renovado.codigo, pin: '905172' })).entro, true);
+
+  assert.equal((await llamar('darDeBaja', { negocio: 'uno', uid }, ficha)).error, 'PERMISSION_DENIED');
+  assert.equal((await llamar('darDeBaja', { negocio: 'uno', uid }, dueno)).listo, true);
+  assert.equal((await entrar('905172')).entro, false);
+  assert.equal(await leer(ficha, 'businesses/uno'), 403); // la sesión abierta ya no lee nada del negocio
+});
+
+// Va al final: deja bloqueada esta dirección.
+test('adivinar códigos se bloquea', async () => {
+  const { codigo } = await invitar();
+  for (let i = 0; i < 5; i++) await llamar('canjearInvitacion', { codigo: 'NOEXISTE', pin: '739104' });
+  assert.equal((await llamar('canjearInvitacion', { codigo, pin: '739104' })).minutos, 5);
+});

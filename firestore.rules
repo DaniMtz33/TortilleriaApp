@@ -1,0 +1,151 @@
+rules_version = '2';
+
+// Reglas de acceso (especificación, secciones 4 y 8). Todo lo que no se permite aquí queda prohibido,
+// incluidas las credenciales (PIN e invitaciones), que solo tocan las Cloud Functions.
+service cloud.firestore {
+  match /databases/{database}/documents {
+    match /businesses/{b} {
+      function sesion() { return request.auth != null; }
+      function uid() { return request.auth.uid; }
+      function esDueno() {
+        return sesion() && get(/databases/$(database)/documents/businesses/$(b)).data.ownerUid == uid();
+      }
+      function yo() {
+        return get(/databases/$(database)/documents/businesses/$(b)/users/$(uid())).data;
+      }
+      // El rol se lee del servidor: una baja surte efecto en el momento (RF-03).
+      function es(roles) {
+        return sesion() && request.auth.token.negocio == b && yo().activo == true && yo().rol in roles;
+      }
+      function miTienda(storeId) { return es(['tienda']) && yo().tienda == storeId; }
+      function datos() { return request.resource.data; }
+      function cambiaSolo(campos) { return datos().diff(resource.data).affectedKeys().hasOnly(campos); }
+      function positivo(n) { return n is int && n > 0; }
+
+      allow get: if esDueno() || es(['encargado', 'repartidor', 'tienda']);
+      allow create: if sesion() && !('negocio' in request.auth.token)
+        && datos().ownerUid == uid() && datos().keys().hasOnly(['ownerUid', 'nombre']);
+      // El plan y el estado de pago los cambia el administrador del servicio.
+      allow update: if esDueno() && cambiaSolo(['nombre']);
+
+      match /branches/{id} {
+        allow read, create, update: if esDueno();
+      }
+
+      match /users/{id} {
+        allow read: if esDueno() || (sesion() && id == uid());
+        allow create, update: if esDueno()
+          && datos().rol in ['encargado', 'repartidor', 'tienda']
+          && datos().keys().hasOnly(['nombre', 'telefono', 'rol', 'branchId', 'activo', 'dispositivos', 'tienda']);
+      }
+
+      match /supplies/{id} {
+        allow read: if esDueno() || es(['encargado']);
+        allow create, update: if esDueno();
+      }
+      match /products/{id} {
+        allow read: if esDueno() || es(['encargado']);
+        allow create, update: if esDueno();
+      }
+      match /prices/{id} {
+        allow read: if esDueno() || es(['encargado', 'repartidor']) || miTienda(resource.data.storeId);
+        allow create, update: if esDueno();
+      }
+      match /stores/{storeId} {
+        allow read: if esDueno() || es(['encargado', 'repartidor']) || miTienda(storeId);
+        allow create, update: if esDueno();
+      }
+      match /stickers/{id} {
+        allow read: if esDueno() || es(['repartidor']);
+        allow create, update: if esDueno();
+      }
+
+      // Jornada: cada quien la suya, con la hora del servidor (RF-04).
+      match /shifts/{id} {
+        allow read: if esDueno() || (es(['encargado', 'repartidor']) && resource.data.userId == uid());
+        allow create: if es(['encargado', 'repartidor']) && datos().userId == uid()
+          && datos().horaServidor == request.time && !('salida' in datos());
+        allow update: if es(['encargado', 'repartidor']) && resource.data.userId == uid()
+          && !('salida' in resource.data) && cambiaSolo(['salida', 'salidaServidor'])
+          && datos().salidaServidor == request.time;
+      }
+
+      match /supplyMovements/{id} {
+        allow read: if esDueno() || es(['encargado']);
+        allow create: if (esDueno() || es(['encargado'])) && datos().userId == uid();
+      }
+      match /productions/{id} {
+        allow read: if esDueno() || es(['encargado']);
+        allow create: if es(['encargado']) && datos().userId == uid();
+      }
+
+      // El encargado carga y el repartidor solo confirma, una vez (RF-09).
+      match /loads/{id} {
+        allow read: if esDueno() || es(['encargado', 'repartidor']);
+        allow create: if es(['encargado']) && positivo(datos().gramos) && !('confirmadaPor' in datos());
+        allow update: if es(['repartidor']) && !('confirmadaPor' in resource.data)
+          && cambiaSolo(['confirmadaPor']) && datos().confirmadaPor == uid();
+      }
+
+      match /routes/{id} {
+        allow read: if esDueno() || es(['encargado']) || (es(['repartidor']) && resource.data.driverId == uid());
+        allow create: if es(['repartidor']) && datos().driverId == uid();
+        allow update: if es(['repartidor']) && resource.data.driverId == uid() && datos().driverId == uid();
+      }
+
+      match /deliveries/{id} {
+        allow read: if esDueno() || es(['encargado', 'repartidor']) || miTienda(resource.data.storeId);
+        allow create: if es(['repartidor']) && datos().driverId == uid()
+          && positivo(datos().gramos) && positivo(datos().precioCentavos)
+          && datos().estadoConfirmacion == 'pendiente';
+        // La tienda contesta una sola vez y no puede tocar lo demás (RF-29).
+        allow update: if (miTienda(resource.data.storeId)
+            && resource.data.estadoConfirmacion == 'pendiente'
+            && cambiaSolo(['estadoConfirmacion', 'gramosRecibidos', 'nota'])
+            && datos().estadoConfirmacion in ['confirmada', 'con_diferencia'])
+          || (esDueno() && datos().motivoCorreccion is string);
+      }
+
+      match /storeReturns/{id} {
+        allow read: if esDueno() || es(['repartidor']) || miTienda(resource.data.storeId);
+        allow create: if es(['repartidor']) && positivo(datos().gramos);
+      }
+
+      // Solo el efectivo del repartidor nace confirmado; lo demás lo confirma el dueño (RF-33).
+      match /payments/{id} {
+        allow read: if esDueno() || (es(['repartidor']) && resource.data.registradoPor == uid())
+          || miTienda(resource.data.storeId);
+        allow create: if positivo(datos().centavos) && datos().registradoPor == uid()
+          && datos().metodo in ['efectivo', 'transferencia', 'deposito']
+          && ((es(['repartidor'])
+                && datos().estado == (datos().metodo == 'efectivo' ? 'confirmado' : 'por_verificar'))
+              || (miTienda(datos().storeId) && datos().estado == 'por_verificar'));
+        allow update: if esDueno() && cambiaSolo(['estado']) && datos().estado in ['confirmado', 'rechazado'];
+      }
+
+      match /orders/{id} {
+        allow read: if esDueno() || es(['encargado', 'repartidor']) || miTienda(resource.data.storeId);
+        allow create: if esDueno() || es(['encargado', 'repartidor']) || miTienda(datos().storeId);
+        allow update: if esDueno() || es(['encargado', 'repartidor']);
+      }
+
+      match /expenses/{id} {
+        allow read: if esDueno() || (es(['encargado', 'repartidor']) && resource.data.userId == uid());
+        allow create: if (esDueno() || es(['encargado', 'repartidor']))
+          && datos().userId == uid() && positivo(datos().centavos);
+      }
+
+      // El corte, los avisos y la bitácora solo los escribe el servidor.
+      match /cashCuts/{id} {
+        allow read: if esDueno() || es(['encargado']);
+      }
+      match /notifications/{id} {
+        allow read: if sesion() && request.auth.token.get('negocio', b) == b
+          && uid() in resource.data.destinatarios;
+      }
+      match /auditLog/{id} {
+        allow read: if esDueno();
+      }
+    }
+  }
+}
