@@ -22,6 +22,7 @@ import mx.tortilleria.app.core.calculo.TipoMovimiento
 import mx.tortilleria.app.core.calculo.PagoJunto
 import mx.tortilleria.app.core.calculo.Reporte
 import mx.tortilleria.app.core.calculo.Sincronia
+import mx.tortilleria.app.core.calculo.Turno
 import mx.tortilleria.app.core.datos.Nube
 import mx.tortilleria.app.core.modelo.CategoriaGasto
 import mx.tortilleria.app.core.modelo.CierreRuta
@@ -58,6 +59,7 @@ class Sincronizacion(
     private var pagos = emptyList<PagoJunto>()
     private var viajes = emptyList<Viaje>()
     private var cambios = emptyList<Solicitud>()
+    private var turnos = emptyList<Turno>()
     private val escuchas = mutableListOf<ListenerRegistration>()
 
     init {
@@ -66,6 +68,7 @@ class Sincronizacion(
         if (rol != Rol.CLIENTE) {
             escucharCargas(rol)
             escucharGastos(rol)
+            escucharTurnos(rol)
         }
         if (rol == Rol.DUENO || rol == Rol.ENCARGADO) escucharProduccion()
         if (rol != Rol.ENCARGADO) escucharVentas(rol, cliente)
@@ -115,6 +118,43 @@ class Sincronizacion(
                 ),
             ),
         )
+
+    /** El dueño ve los turnos de todos; cada quien, solo el suyo. */
+    private fun escucharTurnos(rol: Rol) {
+        var deHoy: Query = negocio.collection("shifts").whereEqualTo("fecha", hoy())
+        if (rol != Rol.DUENO) deHoy = deHoy.whereEqualTo("userId", uid)
+        escuchas += escuchar(deHoy) { docs ->
+            turnos = docs.mapNotNull { turnoDe(it) }.sortedBy { it.entrada }
+            datos.recibirTurnos(turnos)
+        }
+    }
+
+    private fun turnoDe(d: DocumentSnapshot): Turno? = runCatching {
+        Turno(
+            d.id, d.getString("userId")!!, QuienGasta.valueOf(d.getString("rol")!!),
+            d.getString("entrada")!!, d.getString("salida"),
+        )
+    }.getOrNull()
+
+    override fun marcarEntrada(hora: String) {
+        val mios = turnos.count { it.userId == uid }
+        vigilar(
+            negocio.collection("shifts").document("${hoy()}_${uid}_$mios").set(
+                mapOf(
+                    "userId" to uid, "rol" to rol.name, "fecha" to hoy(), "entrada" to hora,
+                    "horaServidor" to FieldValue.serverTimestamp(),
+                ),
+            ),
+        )
+    }
+
+    override fun marcarSalida(hora: String) {
+        val abierto = turnos.lastOrNull { it.userId == uid && it.salida == null } ?: return
+        vigilar(
+            negocio.collection("shifts").document(abierto.id)
+                .update("salida", hora, "salidaServidor", FieldValue.serverTimestamp()),
+        )
+    }
 
     private fun escucharCargas(rol: Rol) {
         escuchas += escuchar(negocio.collection("loads").whereEqualTo("fecha", hoy())) { docs ->

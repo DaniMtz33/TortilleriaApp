@@ -9,6 +9,17 @@ import org.junit.Test
 
 class AvisosTest {
     @Test
+    fun `el dueno se entera de la entrada y la salida (RF-04)`() {
+        val turno = mapOf("rol" to "ENCARGADO", "entrada" to "07:00")
+        assertEquals("El encargado marcó su entrada a las 07:00.", Avisos.de(Rol.DUENO, "shifts", turno, true))
+        assertEquals(
+            "El encargado marcó su salida a las 15:00.",
+            Avisos.de(Rol.DUENO, "shifts", turno + ("salida" to "15:00"), false),
+        )
+        assertNull(Avisos.de(Rol.ENCARGADO, "shifts", turno, true))
+    }
+
+    @Test
     fun `la tienda se entera de su entrega con kilos y hora (RF-28)`() {
         val entrega = mapOf<String, Any?>("gramos" to 15_000L, "hora" to "10:30", "estadoConfirmacion" to "pendiente")
         val aviso = Avisos.de(Rol.CLIENTE, "deliveries", entrega, nuevo = true)!!

@@ -1,5 +1,7 @@
 package mx.tortilleria.app.core.datos
 
+import mx.tortilleria.app.core.calculo.Turno
+import mx.tortilleria.app.core.calculo.Turnos
 import mx.tortilleria.app.core.modelo.DetalleGasto
 import mx.tortilleria.app.core.modelo.QuienGasta
 import mx.tortilleria.app.core.modelo.CategoriaGasto
@@ -132,6 +134,9 @@ interface Nube {
     fun hacerCorte(datos: Corte)
     fun altaTienda(id: Int, nombre: String, telefono: String, precio: Long)
     fun pedir(pedido: Pedido)
+    /** Turno de quien usa este teléfono; la entrada abre uno nuevo. */
+    fun marcarEntrada(hora: String)
+    fun marcarSalida(hora: String)
 }
 
 class PrototipoViewModel(app: Application) : AndroidViewModel(app) {
@@ -162,6 +167,18 @@ class PrototipoViewModel(app: Application) : AndroidViewModel(app) {
         estado = estado.copy(
             insumos = Estado().insumos, gastos = emptyList(), solicitudes = emptyList(), fondo = null,
             tiendas = emptyList(), pedidos = emptyList(), entregas = emptyList(), pagos = emptyList(),
+            entradaEncargado = null, salidaEncargado = null, entradaRepartidor = null, salidaRepartidor = null,
+            avisosDeTurno = emptyList(),
+        )
+    }
+
+    fun recibirTurnos(turnos: List<Turno>) {
+        val encargado = Turnos.jornada(turnos, QuienGasta.ENCARGADO)
+        val repartidor = Turnos.jornada(turnos, QuienGasta.REPARTIDOR)
+        estado = estado.copy(
+            entradaEncargado = encargado.entrada, salidaEncargado = encargado.salida,
+            entradaRepartidor = repartidor.entrada, salidaRepartidor = repartidor.salida,
+            avisosDeTurno = encargado.avisos + repartidor.avisos,
         )
     }
 
@@ -228,7 +245,10 @@ class PrototipoViewModel(app: Application) : AndroidViewModel(app) {
             tiendas = leerTiendas(), pedidos = emptyList(), entregas = emptyList(), pagos = emptyList(),
             viajes = emptyList(), cierreRuta = null, corte = null, fondo = null,
             insumos = leerInsumos(), solicitudes = leerSolicitudes(), gastos = leerGastos(),
+            entradaEncargado = null, salidaEncargado = null, entradaRepartidor = null, salidaRepartidor = null,
+            avisosDeTurno = emptyList(),
         )
+        leerTurnos()
     }
 
     private fun tiendasSinMovimientos() = estado.tiendas.map { tienda ->
@@ -380,16 +400,19 @@ class PrototipoViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun entradaEncargado() {
+        nube?.let { return it.marcarEntrada(ahora()) }
         estado = estado.copy(entradaEncargado = ahora())
         guardarTurnos()
     }
 
     fun salidaEncargado() {
+        nube?.let { return it.marcarSalida(ahora()) }
         estado = estado.copy(salidaEncargado = ahora())
         guardarTurnos()
     }
 
     fun entradaRepartidor() {
+        nube?.let { return it.marcarEntrada(ahora()) }
         estado = estado.copy(entradaRepartidor = ahora())
         guardarTurnos()
     }
@@ -401,6 +424,8 @@ class PrototipoViewModel(app: Application) : AndroidViewModel(app) {
             QuienGasta.REPARTIDOR -> estado.salidaRepartidor
             QuienGasta.DUENO -> null
         } ?: return
+        // Con servidor, continuar es abrir otro turno; el aviso sale de los dos.
+        nube?.let { return it.marcarEntrada(ahora()) }
         val aviso = "${quien.texto}: marcó salida por error a las $salida y continuó a las ${ahora()}."
         val base = estado.copy(avisosDeTurno = estado.avisosDeTurno + aviso)
         estado = if (quien == QuienGasta.ENCARGADO) base.copy(salidaEncargado = null)
@@ -409,6 +434,7 @@ class PrototipoViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun salidaRepartidor() {
+        nube?.let { return it.marcarSalida(ahora()) }
         estado = estado.copy(salidaRepartidor = ahora())
         guardarTurnos()
     }

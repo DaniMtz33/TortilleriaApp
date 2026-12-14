@@ -78,8 +78,8 @@ En la versión con servidor llegan como notificación: solicitudes de cambio (al
 
 Proyecto `tlaxcalli-f2d8d`, plan Blaze con alerta de 100 MXN, base en `us-central1`.
 
-- **Se comparten entre teléfonos:** además de lo anterior, tiendas, pedidos y todo el molino (incluidos sus turnos). En el molino cada acción es un registro que no se cambia ni se borra (`molinoEvents`).
-- **No se comparten todavía:** turnos de la tortillería, fotos de las notas, y cambiar o cancelar pedidos.
+- **Se comparten entre teléfonos:** además de lo anterior, turnos (`shifts`), tiendas, pedidos y todo el molino (incluidos sus turnos). En el molino cada acción es un registro que no se cambia ni se borra (`molinoEvents`).
+- **No se comparten todavía:** fotos de las notas, y cambiar o cancelar pedidos.
 - **El corte del molino lo calcula el teléfono del encargado**, no el servidor.
 - El escaneo de QR sigue simulado.
 - App Check no está activado; hacerlo antes de vender.

@@ -75,6 +75,15 @@ object Avisos {
                 if (rol != Rol.CLIENTE && nuevo) {
                     "Pedido nuevo: ${kilos(numero("gramos"))} para el ${texto("fecha")} a las ${texto("hora")}."
                 } else null
+            "shifts" -> {
+                val quien = texto("rol")?.lowercase()
+                when {
+                    rol != Rol.DUENO -> null
+                    nuevo -> "El $quien marcó su entrada a las ${texto("entrada")}."
+                    texto("salida") != null -> "El $quien marcó su salida a las ${texto("salida")}."
+                    else -> null
+                }
+            }
             "molinoEvents" -> if (nuevo) delMolino(rol, datos) else null
             else -> null
         }
