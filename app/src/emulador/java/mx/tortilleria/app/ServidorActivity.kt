@@ -346,7 +346,7 @@ private fun Acceso(
         }
 
         else -> Pantalla("Tlaxcalli") {
-            Portada("Tlaxcalli", if (BuildConfig.EMULADOR) "Versión de prueba con servidor." else "Tu tortillería y tu molino.")
+            Portada("Tlaxcalli", if (BuildConfig.EMULADOR) "Versión de prueba con servidor." else "Tu tortillería y molino.")
             // Los nombres no se enseñan en la primera pantalla.
             val conocidas = servidor.conocidas()
             if (conocidas.isNotEmpty()) {
