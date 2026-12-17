@@ -123,6 +123,13 @@ private val FlechaAtras = trazo("atras", relleno = true) {
     horizontalLineTo(20f); close()
 }
 
+val IconoLlave = trazo("llave", relleno = false) {
+    moveTo(12f, 8f); curveTo(12f, 2.5f, 4f, 2.5f, 4f, 8f); curveTo(4f, 13.5f, 12f, 13.5f, 12f, 8f)
+    moveTo(10.8f, 11f); lineTo(20f, 20f)
+    moveTo(16.5f, 16.5f); lineTo(19f, 14f)
+    moveTo(18.5f, 18.5f); lineTo(21f, 16f)
+}
+
 val IconoHuella = trazo("huella", relleno = false) {
     moveTo(5f, 7.5f); curveTo(8f, 3f, 16f, 3f, 19f, 7.5f)
     moveTo(4f, 14f); curveTo(3f, 4.5f, 21f, 4.5f, 20f, 13f)

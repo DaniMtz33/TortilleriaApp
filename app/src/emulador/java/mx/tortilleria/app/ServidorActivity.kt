@@ -1,5 +1,8 @@
 package mx.tortilleria.app
 
+import mx.tortilleria.app.core.ui.IconoLlave
+import mx.tortilleria.app.core.ui.BotonEntrada
+import mx.tortilleria.app.core.ui.PantallaBienvenida
 import mx.tortilleria.app.core.ui.EstadoVacio
 import mx.tortilleria.app.core.ui.Opciones
 import mx.tortilleria.app.core.ui.coloresDeCampo
@@ -351,17 +354,16 @@ private fun Acceso(
             }
         }
 
-        else -> Pantalla("Tlaxcalli") {
-            Portada("Tlaxcalli", if (BuildConfig.EMULADOR) "Versión de prueba con servidor." else "Tu tortillería y molino.")
+        else -> PantallaBienvenida(if (BuildConfig.EMULADOR) "Versión de prueba con servidor." else "Tu tortillería y molino.") {
             // Los nombres no se enseñan en la primera pantalla.
             val conocidas = servidor.conocidas()
             if (conocidas.isNotEmpty()) {
-                BotonMenu(R.drawable.ic_persona, "Entrar con mi PIN") {
+                BotonEntrada("Entrar con mi PIN", dibujo = R.drawable.ic_persona) {
                     paso = conocidas.singleOrNull()?.let { "pin:${it.negocio}:${it.uid}" } ?: "cuentas"
                 }
             }
-            BotonMenu(R.drawable.ic_dueno, "Soy el dueño") { paso = "dueno" }
-            BotonSecundario("Tengo un código de invitación") { paso = "codigo" }
+            BotonEntrada("Soy el dueño", principal = true, dibujo = R.drawable.ic_dueno) { paso = "dueno" }
+            BotonEntrada("Tengo un código de invitación", icono = IconoLlave) { paso = "codigo" }
         }
     }
 }
