@@ -1,5 +1,10 @@
 package mx.tortilleria.app
 
+import mx.tortilleria.app.core.ui.EstadoVacio
+import mx.tortilleria.app.core.ui.Opciones
+import mx.tortilleria.app.core.ui.coloresDeCampo
+import mx.tortilleria.app.core.ui.FormaDeCampo
+import mx.tortilleria.app.core.ui.BotonSalida
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.material3.TextButton
 import mx.tortilleria.app.core.ui.Huella
@@ -182,7 +187,8 @@ private fun CampoClave(etiqueta: String, valor: String, numeros: Boolean, onCamb
         },
         label = { Text(etiqueta) },
         singleLine = true,
-        shape = RoundedCornerShape(16.dp),
+        shape = FormaDeCampo,
+        colors = coloresDeCampo(),
         visualTransformation = if (visible) VisualTransformation.None else PasswordVisualTransformation(),
         trailingIcon = { TextButton(onClick = { visible = !visible }) { Text(if (visible) "Ocultar" else "Ver") } },
         keyboardOptions = KeyboardOptions(
@@ -278,7 +284,7 @@ private fun Acceso(
                         falta = servidor.faltaNombreDueno()
                     }
                 }
-                BotonSecundario("Cerrar sesión") { cerrarSesion() }
+                BotonSalida("Cerrar sesión") { cerrarSesion() }
                 return@Pantalla
             }
             Portada("Hola, $nombre", "${cuenta.rol.texto} · ${cuenta.negocio.texto}")
@@ -286,7 +292,7 @@ private fun Acceso(
             if (cuenta.rol == Rol.DUENO) {
                 val otro = if (cuenta.negocio == Negocio.MOLINO) Negocio.TORTILLERIA else Negocio.MOLINO
                 val cual = if (otro == Negocio.MOLINO) "molino de masa" else "tortillería"
-                BotonSecundario("Ir a mi $cual") {
+                BotonSecundario("Ir a mi $cual", if (otro == Negocio.MOLINO) R.drawable.ic_molino else R.drawable.ic_tortilleria) {
                     red.hacer {
                         val id = servidor.abrirNegocio(otro)
                         dentro(id, Cuenta(0, otro, Rol.DUENO, cuenta.nombre))
@@ -295,7 +301,7 @@ private fun Acceso(
                 if (red.error.isNotEmpty()) Aviso(red.error)
             }
             BotonHuella()
-            BotonSecundario("Cerrar sesión") { cerrarSesion() }
+            BotonSalida("Cerrar sesión") { cerrarSesion() }
         }
 
         paso == "dueno" -> EntradaDueno(servidor, red, atras) { id, nueva ->
@@ -372,9 +378,7 @@ private fun EntradaDueno(
     var clave by remember { mutableStateOf("") }
     var nueva by rememberSaveable { mutableStateOf(false) }
     Pantalla(if (nueva) "Crear cuenta" else "Soy el dueño", atras) {
-        Negocio.entries.forEach {
-            if (it == negocio) BotonGrande("✓ ${it.texto}") {} else BotonSecundario(it.texto) { negocio = it }
-        }
+        Opciones(Negocio.entries, negocio, { it.texto }) { negocio = it }
         val nombre = if (nueva) camposNombre() else null
         CampoTexto("Correo", correo) { correo = it.trim() }
         CampoClave("Contraseña (8 o más)", clave, false) { clave = it }
@@ -421,14 +425,10 @@ private fun PersonalServidor(
             }
         }
         Tarjeta("Invitar") {
-            listOf(Rol.ENCARGADO, Rol.REPARTIDOR, Rol.CLIENTE).forEach {
-                if (it == rol) BotonGrande("✓ ${it.texto}") {} else BotonSecundario(it.texto) { rol = it }
-            }
+            Opciones(listOf(Rol.ENCARGADO, Rol.REPARTIDOR, Rol.CLIENTE), rol, { it.texto }) { rol = it }
             if (rol == Rol.CLIENTE) {
                 Text("¿De qué negocio es?")
-                clientes.forEach { (id, cual) ->
-                    if (id == cliente) BotonGrande("✓ $cual") {} else BotonSecundario(cual) { cliente = id }
-                }
+                Opciones(clientes, clientes.firstOrNull { it.first == cliente }, { it.second }) { cliente = it.first }
             }
             CampoTexto("Nombre de la persona", nombre) { nombre = it }
             val listo = nombre.isNotBlank() && (rol != Rol.CLIENTE || cliente != null) && !red.ocupado
@@ -442,7 +442,9 @@ private fun PersonalServidor(
                 }
             }
         }
-        if (gente.isEmpty()) Text("Todavía no has invitado a nadie.")
+        if (gente.isEmpty()) {
+            EstadoVacio(R.drawable.ic_personal, "Todavía no has invitado a nadie.", "Crea un código y dáselo a la persona.", completo = false)
+        }
         gente.forEach { persona ->
             Tarjeta("${persona.nombre} · ${persona.rol.replaceFirstChar { it.uppercase() }}") {
                 Text(if (persona.activo) "Con acceso o invitado." else "Dado de baja.")
@@ -453,7 +455,7 @@ private fun PersonalServidor(
                     }
                 }
                 if (persona.activo) {
-                    BotonSecundario("Dar de baja") {
+                    BotonSalida("Dar de baja") {
                         red.hacer {
                             servidor.darDeBaja(negocio, persona.uid)
                             recien = ""

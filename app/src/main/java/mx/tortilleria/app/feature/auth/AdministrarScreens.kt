@@ -1,5 +1,8 @@
 package mx.tortilleria.app.feature.auth
 
+import mx.tortilleria.app.core.ui.EstadoVacio
+import mx.tortilleria.app.core.ui.Opciones
+import mx.tortilleria.app.core.ui.BotonSalida
 import mx.tortilleria.app.core.seguridad.fichaQr
 import mx.tortilleria.app.core.qr.Calcomanias
 import mx.tortilleria.app.core.calculo.textoQr
@@ -38,14 +41,10 @@ fun Personal(acceso: AccesoViewModel, negocio: Negocio, clientes: List<Pair<Int,
     var cliente by rememberSaveable { mutableStateOf<Int?>(null) }
     Pantalla("Personal y accesos", atras) {
         Tarjeta("Invitar") {
-            listOf(Rol.ENCARGADO, Rol.REPARTIDOR, Rol.CLIENTE).forEach {
-                if (it == rol) BotonGrande("✓ ${it.texto}") {} else BotonSecundario(it.texto) { rol = it }
-            }
+            Opciones(listOf(Rol.ENCARGADO, Rol.REPARTIDOR, Rol.CLIENTE), rol, { it.texto }) { rol = it }
             if (rol == Rol.CLIENTE) {
                 Text("¿De qué negocio es?")
-                clientes.forEach { (id, cual) ->
-                    if (id == cliente) BotonGrande("✓ $cual") {} else BotonSecundario(cual) { cliente = id }
-                }
+                Opciones(clientes, clientes.firstOrNull { it.first == cliente }, { it.second }) { cliente = it.first }
             }
             CampoTexto("Nombre de la persona", nombre) { nombre = it }
             val listo = nombre.isNotBlank() && (rol != Rol.CLIENTE || cliente != null)
@@ -56,7 +55,9 @@ fun Personal(acceso: AccesoViewModel, negocio: Negocio, clientes: List<Pair<Int,
             }
         }
         val gente = acceso.cuentas.lista.filter { it.negocio == negocio && it.rol != Rol.DUENO }
-        if (gente.isEmpty()) Text("Todavía no has invitado a nadie.")
+        if (gente.isEmpty()) {
+            EstadoVacio(R.drawable.ic_personal, "Todavía no has invitado a nadie.", "Crea un código y dáselo a la persona.", completo = false)
+        }
         gente.asReversed().forEach { persona ->
             Tarjeta("${persona.nombre} · ${persona.rol.texto}") {
                 clientes.firstOrNull { it.first == persona.vinculoId }?.let { Dato("De", it.second) }
@@ -70,7 +71,7 @@ fun Personal(acceso: AccesoViewModel, negocio: Negocio, clientes: List<Pair<Int,
                 BotonSecundario("Nuevo código (cambió de teléfono o olvidó su PIN)") {
                     acceso.renovarCodigo(persona.id)
                 }
-                if (persona.activa) BotonSecundario("Dar de baja") { acceso.darDeBaja(persona.id) }
+                if (persona.activa) BotonSalida("Dar de baja") { acceso.darDeBaja(persona.id) }
             }
         }
     }

@@ -1,5 +1,8 @@
 package mx.tortilleria.app.feature.delivery
 
+import mx.tortilleria.app.core.ui.Opciones
+import mx.tortilleria.app.core.ui.EstadoVacio
+import mx.tortilleria.app.core.ui.Seccion
 import mx.tortilleria.app.core.qr.conQrDelLocal
 import mx.tortilleria.app.core.seguridad.Negocio
 import mx.tortilleria.app.core.qr.EscanearCliente
@@ -59,12 +62,14 @@ fun MenuRepartidor(vm: PrototipoViewModel, ir: (String) -> Unit, atras: () -> Un
                 return@Pantalla
             }
             BotonMenu(R.drawable.ic_escanear, "Escanear salida") { conQr { vm.salidaRepartidor() } }
-            BotonMenu(R.drawable.ic_carga, "Mi carga") { ir("miCarga") }
-            BotonMenu(R.drawable.ic_pedidos, "Pedidos (${e.pedidos.count { !it.cancelado }})") { ir("pedidos") }
-            BotonMenu(R.drawable.ic_escanear, "Escanear tienda", activo = e.viajes.any { it.confirmado } && e.cierreRuta == null) { ir("escanear") }
             if (!e.cargaConfirmada) Text("Te falta confirmar carga en Mi carga.")
-            BotonMenu(R.drawable.ic_gastos, "Gastos") { ir("gastosRuta") }
-            BotonMenu(R.drawable.ic_cierre_ruta, "Cierre de ruta", activo = e.cargaConfirmada) { ir("cierreRuta") }
+            Seccion("Tu ruta") {
+                BotonMenu(R.drawable.ic_carga, "Mi carga") { ir("miCarga") }
+                BotonMenu(R.drawable.ic_pedidos, "Pedidos (${e.pedidos.count { !it.cancelado }})") { ir("pedidos") }
+                BotonMenu(R.drawable.ic_escanear, "Escanear tienda", activo = e.viajes.any { it.confirmado } && e.cierreRuta == null) { ir("escanear") }
+                BotonMenu(R.drawable.ic_gastos, "Gastos") { ir("gastosRuta") }
+                BotonMenu(R.drawable.ic_cierre_ruta, "Cierre de ruta", activo = e.cargaConfirmada) { ir("cierreRuta") }
+            }
         }
     }
 }
@@ -74,7 +79,7 @@ fun MiCarga(vm: PrototipoViewModel, atras: () -> Unit) {
     val e = vm.estado
     Pantalla("Mi carga", atras) {
         if (e.viajes.isEmpty()) {
-            Text("El encargado todavía no anota tu carga.")
+            EstadoVacio(R.drawable.ic_carga, "El encargado todavía no anota tu carga.", "Cuando la anote, la confirmas aquí.")
         } else {
             Cifra("Total de hoy", kilos(e.cargaG ?: 0))
             e.viajes.asReversed().forEach { viaje ->
@@ -127,17 +132,9 @@ fun EntregaYCobro(vm: PrototipoViewModel, tiendaId: Int, terminar: () -> Unit, a
         }
         Cifra("Total de esta entrega", pesos(importe))
 
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Pago.entries.forEach {
-                FilterChip(selected = pago == it, onClick = { pago = it }, label = { Text(it.texto) })
-            }
-        }
+        Opciones(Pago.entries, pago, { it.texto }) { pago = it }
         if (pago != Pago.DEBE) {
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                FormaPago.entries.forEach {
-                    FilterChip(selected = forma == it, onClick = { forma = it }, label = { Text(it.texto) })
-                }
-            }
+            Opciones(FormaPago.entries, forma, { it.texto }) { forma = it }
             if (forma != FormaPago.EFECTIVO) {
                 BotonSecundario(if (comprobante) "Comprobante adjunto ✓ (quitar)" else "Adjuntar comprobante (simulado)") {
                     comprobante = !comprobante

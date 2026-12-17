@@ -1,5 +1,6 @@
 package mx.tortilleria.app.feature.branch
 
+import mx.tortilleria.app.core.ui.Seccion
 import mx.tortilleria.app.core.seguridad.Negocio
 import mx.tortilleria.app.core.qr.conQrDelLocal
 import mx.tortilleria.app.R
@@ -51,10 +52,12 @@ fun MenuEncargado(vm: PrototipoViewModel, ir: (String) -> Unit, atras: () -> Uni
             }
             BotonMenu(R.drawable.ic_escanear, "Escanear salida") { conQr { vm.salidaEncargado() } }
             ProduccionYCorte(vm)
-            BotonMenu(R.drawable.ic_maiz, "Insumos") { ir("insumos") }
-            BotonMenu(R.drawable.ic_carga, "Carga a reparto") { ir("carga") }
-            BotonMenu(R.drawable.ic_pedidos, "Pedidos (${e.pedidos.count { !it.cancelado }})") { ir("pedidos") }
-            BotonMenu(R.drawable.ic_gastos, "Gastos y fondo") { ir("gastos") }
+            Seccion("Operación") {
+                BotonMenu(R.drawable.ic_maiz, "Insumos") { ir("insumos") }
+                BotonMenu(R.drawable.ic_carga, "Carga a reparto") { ir("carga") }
+                BotonMenu(R.drawable.ic_pedidos, "Pedidos (${e.pedidos.count { !it.cancelado }})") { ir("pedidos") }
+                BotonMenu(R.drawable.ic_gastos, "Gastos y fondo") { ir("gastos") }
+            }
         }
     }
 }

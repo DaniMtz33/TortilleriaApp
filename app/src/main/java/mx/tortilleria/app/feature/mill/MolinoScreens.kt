@@ -1,5 +1,8 @@
 package mx.tortilleria.app.feature.mill
 
+import mx.tortilleria.app.core.ui.Divisor
+import mx.tortilleria.app.core.ui.Opciones
+import mx.tortilleria.app.core.ui.Seccion
 import mx.tortilleria.app.core.qr.conQrDelLocal
 import mx.tortilleria.app.core.seguridad.Negocio
 import mx.tortilleria.app.core.qr.EscanearCliente
@@ -112,9 +115,11 @@ private fun Encargado(vm: MolinoViewModel, ir: (String) -> Unit, atras: () -> Un
             }
         }
         ProduccionYCorte(vm)
-        BotonMenu(R.drawable.ic_maiz, "Maíz") { ir("molino/maiz") }
-        BotonMenu(R.drawable.ic_harina, "Harina") { ir("molino/harina") }
-        BotonMenu(R.drawable.ic_gastos, "Gastos") { ir("molino/gastos") }
+        Seccion("Insumos y gastos") {
+            BotonMenu(R.drawable.ic_maiz, "Maíz") { ir("molino/maiz") }
+            BotonMenu(R.drawable.ic_harina, "Harina") { ir("molino/harina") }
+            BotonMenu(R.drawable.ic_gastos, "Gastos") { ir("molino/gastos") }
+        }
     }
 }
 
@@ -293,12 +298,14 @@ private fun Repartidor(vm: MolinoViewModel, ir: (String) -> Unit, atras: () -> U
         val abierta = e.cierre == null
         val lista = e.cargas.isNotEmpty() && e.cargasConfirmadas
         if (!e.cargasConfirmadas) Aviso("Falta que el encargado confirme tu carga.")
-        BotonMenu(R.drawable.ic_carga, "Escanear carga", activo = abierta) { ir("molino/carga") }
-        BotonMenu(R.drawable.ic_tortilleria, "Escanear tortillería", activo = abierta && lista) {
-            ir("molino/tortillerias")
+        Seccion("Tu ruta") {
+            BotonMenu(R.drawable.ic_carga, "Escanear carga", activo = abierta) { ir("molino/carga") }
+            BotonMenu(R.drawable.ic_tortilleria, "Escanear tortillería", activo = abierta && lista) {
+                ir("molino/tortillerias")
+            }
+            BotonMenu(R.drawable.ic_gastos, "Gastos", activo = abierta) { ir("molino/gastosRuta") }
+            BotonMenu(R.drawable.ic_cierre_ruta, "Cierre de ruta", activo = lista) { ir("molino/cierre") }
         }
-        BotonMenu(R.drawable.ic_gastos, "Gastos", activo = abierta) { ir("molino/gastosRuta") }
-        BotonMenu(R.drawable.ic_cierre_ruta, "Cierre de ruta", activo = lista) { ir("molino/cierre") }
     }
 }
 
@@ -362,10 +369,7 @@ private fun DejarMasa(vm: MolinoViewModel, id: Int, terminar: () -> Unit, atras:
                 e.harinas.sumOf { (leidas!![it.id] ?: 0) * cliente.precioDe(it) }
             Cifra("Total", pesos(total))
         }
-        PagoMasa.entries.forEach { opcion ->
-            if (opcion == pago) BotonGrande("✓ ${opcion.texto}") {}
-            else BotonSecundario(opcion.texto) { pago = opcion }
-        }
+        Opciones(PagoMasa.entries, pago, { it.texto }) { pago = it }
         val alcanza = hayAlgo && gramos!! <= e.cargadaG - e.dejadaG &&
             leidas!!.all { it.value <= (lleva[it.key] ?: 0) }
         if (hayAlgo && !alcanza) Aviso("Es más de lo que llevas. Registra la salida con carga.")
@@ -451,8 +455,11 @@ private fun Dueno(vm: MolinoViewModel, ir: (String) -> Unit, atras: () -> Unit) 
         e.corte?.diferencia?.takeIf { it < 0 }?.let { Aviso("Falta dinero en caja: ${pesos(it)}.") }
         Tarjeta("Hoy") {
             Dato("Masa producida", if (e.maiz.consumoG == null) "Falta contar el maíz" else kilos(e.masaG))
+            Divisor()
             Dato("Salió a reparto", bultos(e.cargadaG))
+            Divisor()
             Dato("Dejada en tortillerías", bultos(e.dejadaG))
+            Divisor()
             Dato("Regresó", e.cierre?.let { bultos(it.devueltoG) } ?: "Ruta abierta")
             Dato("Cobrado en efectivo", pesos(e.cobradoEfectivo))
             Dato("Diferencia de caja", e.corte?.let { pesos(it.diferencia) } ?: "Sin corte")
@@ -510,12 +517,16 @@ private fun Dueno(vm: MolinoViewModel, ir: (String) -> Unit, atras: () -> Unit) 
         Tarjeta("Adeudos") {
             e.clientes.forEach { Dato(it.nombre, pesos(e.saldo(it))) }
         }
-        BotonMenu(R.drawable.ic_gastos, "Registrar gasto") { ir("molino/gastosDueno") }
-        BotonMenu(R.drawable.ic_gastos_mes, "Gastos del mes") { ir("molino/gastosMes") }
-        BotonMenu(R.drawable.ic_tortilleria, "Tortillerías y sus precios") { ir("molino/alta") }
-        BotonMenu(R.drawable.ic_precios, "Maíz, harina y rendimiento") { ir("molino/precio") }
-        BotonMenu(R.drawable.ic_qr, "Códigos QR") { ir("qr/MOLINO") }
-        BotonMenu(R.drawable.ic_personal, "Personal y accesos") { ir("personal/MOLINO") }
+        Seccion("Operación y caja") {
+            BotonMenu(R.drawable.ic_gastos, "Registrar gasto") { ir("molino/gastosDueno") }
+            BotonMenu(R.drawable.ic_gastos_mes, "Gastos del mes") { ir("molino/gastosMes") }
+        }
+        Seccion("Configuración") {
+            BotonMenu(R.drawable.ic_tortilleria, "Tortillerías y sus precios") { ir("molino/alta") }
+            BotonMenu(R.drawable.ic_precios, "Maíz, harina y rendimiento") { ir("molino/precio") }
+            BotonMenu(R.drawable.ic_qr, "Códigos QR") { ir("qr/MOLINO") }
+            BotonMenu(R.drawable.ic_personal, "Personal y accesos") { ir("personal/MOLINO") }
+        }
     }
 }
 

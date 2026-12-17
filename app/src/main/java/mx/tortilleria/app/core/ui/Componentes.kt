@@ -1,5 +1,21 @@
 package mx.tortilleria.app.core.ui
 
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.graphics.vector.path
+import androidx.compose.ui.graphics.vector.PathBuilder
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.runtime.compositionLocalOf
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.material3.Surface
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.Icon
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.FilterChipDefaults
+import androidx.compose.material3.FilterChip
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.annotation.DrawableRes
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.BorderStroke
@@ -72,6 +88,7 @@ fun aGramos(texto: String) = aEntero(texto, 3)
 fun aCentavos(texto: String) = aEntero(texto, 2)
 
 private val Redondeado = RoundedCornerShape(16.dp)
+val FormaDeCampo = RoundedCornerShape(14.dp)
 
 /** Color de los botones con los que se cobra. */
 val colorDeCobro: Color @Composable get() = MaterialTheme.colorScheme.tertiary
@@ -79,13 +96,40 @@ val colorDeCobro: Color @Composable get() = MaterialTheme.colorScheme.tertiary
 @Composable
 private fun bordeSutil() = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
 
-/** El campo donde se está escribiendo se marca en amarillo maíz. */
+/** Los campos son blancos con borde delgado; el que se está llenando se marca en verde. */
 @Composable
-private fun coloresDeCampo() = OutlinedTextFieldDefaults.colors(
-    focusedBorderColor = MaterialTheme.colorScheme.tertiary,
-    focusedLabelColor = MaterialTheme.colorScheme.onSurface,
+fun coloresDeCampo() = OutlinedTextFieldDefaults.colors(
+    focusedContainerColor = MaterialTheme.colorScheme.surface,
+    unfocusedContainerColor = MaterialTheme.colorScheme.surface,
+    focusedBorderColor = MaterialTheme.colorScheme.primary,
+    focusedLabelColor = MaterialTheme.colorScheme.primary,
     unfocusedBorderColor = MaterialTheme.colorScheme.outline,
 )
+
+private fun trazo(nombre: String, relleno: Boolean, dibujar: PathBuilder.() -> Unit) =
+    ImageVector.Builder(nombre, 24.dp, 24.dp, 24f, 24f, autoMirror = relleno).apply {
+        path(
+            fill = if (relleno) SolidColor(Color.Black) else null,
+            stroke = if (relleno) null else SolidColor(Color.Black),
+            strokeLineWidth = 1.6f,
+            strokeLineCap = StrokeCap.Round,
+            pathBuilder = dibujar,
+        )
+    }.build()
+
+private val FlechaAtras = trazo("atras", relleno = true) {
+    moveTo(20f, 11f); horizontalLineTo(7.83f); lineToRelative(5.59f, -5.59f); lineTo(12f, 4f)
+    lineToRelative(-8f, 8f); lineToRelative(8f, 8f); lineToRelative(1.41f, -1.41f); lineTo(7.83f, 13f)
+    horizontalLineTo(20f); close()
+}
+
+val IconoHuella = trazo("huella", relleno = false) {
+    moveTo(5f, 7.5f); curveTo(8f, 3f, 16f, 3f, 19f, 7.5f)
+    moveTo(4f, 14f); curveTo(3f, 4.5f, 21f, 4.5f, 20f, 13f)
+    moveTo(7f, 18f); curveTo(5f, 6f, 19f, 6f, 17f, 13.5f); curveTo(16.5f, 16f, 13.5f, 15.5f, 14f, 13f)
+    moveTo(9.5f, 20.5f); curveTo(7.5f, 15f, 8f, 10.5f, 12f, 10.5f); curveTo(15f, 10.5f, 14f, 16f, 17.5f, 17.5f)
+    moveTo(12f, 13.5f); curveTo(12f, 17f, 13.5f, 19.5f, 15.5f, 20.5f)
+}
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -97,7 +141,7 @@ fun Pantalla(titulo: String, atras: (() -> Unit)? = null, contenido: @Composable
                 title = { Text(titulo, fontWeight = FontWeight.Bold) },
                 navigationIcon = {
                     if (atras != null) {
-                        TextButton(onClick = atras) { Text("‹ Atrás", color = colores.onPrimary, fontSize = 16.sp) }
+                        IconButton(onClick = atras) { Icon(FlechaAtras, "Atrás", tint = colores.onPrimary) }
                     }
                 },
                 colors = TopAppBarDefaults.topAppBarColors(
@@ -120,59 +164,123 @@ fun Pantalla(titulo: String, atras: (() -> Unit)? = null, contenido: @Composable
     }
 }
 
+/** Dentro de una [Seccion] las opciones son renglones; sueltas, son tarjetas. */
+private val EnSeccion = compositionLocalOf { false }
+
+/** Varias opciones del menú juntas, con su subtítulo y una línea entre cada una. */
 @Composable
-fun BotonMenu(@DrawableRes dibujo: Int, texto: String, activo: Boolean = true, onClick: () -> Unit) =
-    OpcionDeMenu(texto, activo, onClick) {
-        Box(
-            Modifier.size(56.dp).background(MaterialTheme.colorScheme.primaryContainer, CircleShape),
-            contentAlignment = Alignment.Center,
-        ) {
-            Image(painterResource(dibujo), null, Modifier.size(42.dp))
+fun Seccion(titulo: String? = null, contenido: @Composable ColumnScope.() -> Unit) {
+    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        titulo?.let {
+            Text(
+                it,
+                Modifier.padding(start = 4.dp, top = 4.dp),
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = FontWeight.SemiBold,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        Surface(shape = Redondeado, color = MaterialTheme.colorScheme.outlineVariant, border = bordeSutil(), shadowElevation = 1.dp) {
+            // El hueco de 1 dp deja ver el fondo: es la línea divisora.
+            Column(verticalArrangement = Arrangement.spacedBy(1.dp)) {
+                val renglones = this
+                CompositionLocalProvider(EnSeccion provides true) { renglones.contenido() }
+            }
         }
     }
+}
+
+/** Un contador al final del texto, como "Pedidos (3)", se enseña aparte en una pastilla. */
+private val Contador = Regex("""^(.*) \((\d+)\)$""")
 
 @Composable
-private fun OpcionDeMenu(texto: String, activo: Boolean, onClick: () -> Unit, dibujo: @Composable () -> Unit) {
-    Card(
-        onClick = onClick,
-        enabled = activo,
-        shape = Redondeado,
-        colors = CardDefaults.cardColors(
-            containerColor = MaterialTheme.colorScheme.surface,
-            disabledContainerColor = MaterialTheme.colorScheme.surface,
-        ),
-        elevation = CardDefaults.cardElevation(defaultElevation = 1.dp, disabledElevation = 0.dp),
-        border = bordeSutil(),
-        modifier = Modifier.fillMaxWidth().alpha(if (activo) 1f else 0.45f),
-    ) {
+fun BotonMenu(@DrawableRes dibujo: Int, texto: String, activo: Boolean = true, onClick: () -> Unit) {
+    val enSeccion = EnSeccion.current
+    val partes = Contador.find(texto)?.destructured
+    val nombre = partes?.component1() ?: texto
+    val cuantos = partes?.component2()
+    val contenido: @Composable () -> Unit = {
         Row(
-            Modifier.fillMaxWidth().heightIn(min = 72.dp).padding(12.dp),
+            Modifier
+                .fillMaxWidth()
+                .alpha(if (activo) 1f else 0.45f)
+                .heightIn(min = if (enSeccion) 60.dp else 72.dp)
+                .padding(horizontal = 12.dp, vertical = if (enSeccion) 8.dp else 12.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(16.dp),
+            horizontalArrangement = Arrangement.spacedBy(14.dp),
         ) {
-            dibujo()
-            Text(texto, Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
-            Text("›", fontSize = 28.sp, color = MaterialTheme.colorScheme.secondary)
+            Box(
+                Modifier
+                    .size(if (enSeccion) 44.dp else 56.dp)
+                    .background(MaterialTheme.colorScheme.primaryContainer, CircleShape),
+                contentAlignment = Alignment.Center,
+            ) {
+                Image(painterResource(dibujo), null, Modifier.size(if (enSeccion) 34.dp else 42.dp))
+            }
+            Text(nombre, Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
+            cuantos?.let { Pastilla(it, if (it == "0") Tono.NEUTRO else Tono.ATENCION) }
+            Text("›", fontSize = 26.sp, color = MaterialTheme.colorScheme.secondary)
         }
     }
+    if (enSeccion) {
+        Surface(onClick = onClick, enabled = activo, color = MaterialTheme.colorScheme.surface, modifier = Modifier.fillMaxWidth()) {
+            contenido()
+        }
+    } else {
+        Card(
+            onClick = onClick,
+            enabled = activo,
+            shape = Redondeado,
+            colors = CardDefaults.cardColors(
+                containerColor = MaterialTheme.colorScheme.surface,
+                disabledContainerColor = MaterialTheme.colorScheme.surface,
+            ),
+            elevation = CardDefaults.cardElevation(defaultElevation = 1.dp, disabledElevation = 0.dp),
+            border = bordeSutil(),
+            modifier = Modifier.fillMaxWidth(),
+        ) { contenido() }
+    }
+}
+
+enum class Tono { NEUTRO, BIEN, ATENCION, MAL }
+
+/** Una etiqueta redondeada con color suave para un estado o un contador. */
+@Composable
+fun Pastilla(texto: String, tono: Tono) {
+    val colores = MaterialTheme.colorScheme
+    val (fondo, letra) = when (tono) {
+        Tono.NEUTRO -> colores.surfaceVariant to colores.onSurfaceVariant
+        Tono.BIEN -> colores.primaryContainer to colores.primary
+        Tono.ATENCION -> Color(0xFFFDEFC3) to Color(0xFF6E4A0B)
+        Tono.MAL -> colores.errorContainer to colores.onErrorContainer
+    }
+    Text(
+        texto,
+        Modifier.background(fondo, RoundedCornerShape(50)).padding(horizontal = 10.dp, vertical = 3.dp),
+        color = letra,
+        style = MaterialTheme.typography.labelLarge,
+        fontWeight = FontWeight.SemiBold,
+    )
 }
 
 @Composable
 fun Portada(titulo: String, detalle: String) {
     Column(
-        Modifier.fillMaxWidth().padding(vertical = 8.dp),
+        Modifier.fillMaxWidth().padding(vertical = 16.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(8.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         Logo()
-        Text(titulo, style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
+        Text(titulo, style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
         Text(detalle, textAlign = TextAlign.Center, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }
 
 /** El emblema de Tlaxcalli, el mismo del icono. */
 @Composable
-private fun Logo() = Image(painterResource(R.drawable.emblema), "Tlaxcalli", Modifier.size(168.dp))
+private fun Logo() = Surface(shape = CircleShape, color = MaterialTheme.colorScheme.surface, shadowElevation = 4.dp) {
+    Image(painterResource(R.drawable.emblema), "Tlaxcalli", Modifier.padding(6.dp).size(160.dp))
+}
 
 /** El número más importante de la pantalla. */
 @Composable
@@ -197,36 +305,135 @@ fun Cifra(nombre: String, valor: String, alerta: Boolean = false) {
 
 @Composable
 fun BotonGrande(texto: String, activo: Boolean = true, color: Color? = null, onClick: () -> Unit) {
-    val sobreColor = if ((color?.luminance() ?: 0f) > 0.4f) MaterialTheme.colorScheme.onTertiary else Color.White
+    val colores = MaterialTheme.colorScheme
+    val sobreColor = if ((color?.luminance() ?: 0f) > 0.4f) colores.onTertiary else Color.White
     Button(
         onClick = onClick,
         enabled = activo,
-        colors = if (color == null) ButtonDefaults.buttonColors() else ButtonDefaults.buttonColors(
-            containerColor = color,
-            contentColor = sobreColor,
-            // Aun apagado se reconoce dónde está.
-            disabledContainerColor = color.copy(alpha = 0.35f),
-            disabledContentColor = sobreColor.copy(alpha = 0.7f),
+        colors = ButtonDefaults.buttonColors(
+            containerColor = color ?: colores.primary,
+            contentColor = if (color == null) colores.onPrimary else sobreColor,
+            // Apagado sigue legible: fondo arena y letra gris.
+            disabledContainerColor = colores.outlineVariant,
+            disabledContentColor = colores.onSurfaceVariant,
         ),
+        elevation = ButtonDefaults.buttonElevation(defaultElevation = 2.dp),
         shape = Redondeado,
-        modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp),
+        modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp),
     ) {
-        Text(texto, style = MaterialTheme.typography.titleMedium, textAlign = TextAlign.Center)
+        Text(texto, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center)
     }
 }
 
 @Composable
-fun BotonSecundario(texto: String, onClick: () -> Unit) {
+fun BotonSecundario(
+    texto: String,
+    @DrawableRes dibujo: Int? = null,
+    icono: ImageVector? = null,
+    onClick: () -> Unit,
+) {
     OutlinedButton(
         onClick = onClick,
         shape = Redondeado,
-        border = BorderStroke(1.5.dp, MaterialTheme.colorScheme.secondary),
-        colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.onSurface),
-        modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.secondary.copy(alpha = 0.45f)),
+        colors = ButtonDefaults.outlinedButtonColors(
+            containerColor = MaterialTheme.colorScheme.surface,
+            contentColor = MaterialTheme.colorScheme.onSurface,
+        ),
+        modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
     ) {
+        dibujo?.let { Image(painterResource(it), null, Modifier.padding(end = 10.dp).size(24.dp)) }
+        icono?.let { Icon(it, null, Modifier.padding(end = 10.dp).size(22.dp), tint = MaterialTheme.colorScheme.primary) }
         Text(texto, textAlign = TextAlign.Center)
     }
 }
+
+/** Para salir, borrar o dar de baja: discreto, para que no se toque sin querer. */
+@Composable
+fun BotonSalida(texto: String, onClick: () -> Unit) {
+    Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+        TextButton(onClick = onClick) {
+            Text(texto, color = Color(0xFF9C4A32), fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center)
+        }
+    }
+}
+
+/** Elegir una entre pocas opciones. Tocar la que ya está marcada no hace nada. */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+fun <T> Opciones(opciones: List<T>, elegida: T?, texto: (T) -> String, elegir: (T) -> Unit) {
+    FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        opciones.forEach { opcion ->
+            val marcada = opcion == elegida
+            FilterChip(
+                selected = marcada,
+                onClick = { if (!marcada) elegir(opcion) },
+                label = { Text(if (marcada) "✓ ${texto(opcion)}" else texto(opcion), Modifier.padding(vertical = 8.dp)) },
+                shape = RoundedCornerShape(12.dp),
+                colors = FilterChipDefaults.filterChipColors(
+                    containerColor = MaterialTheme.colorScheme.surface,
+                    selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
+                    selectedLabelColor = MaterialTheme.colorScheme.primary,
+                ),
+                border = BorderStroke(
+                    if (marcada) 1.5.dp else 1.dp,
+                    if (marcada) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant,
+                ),
+            )
+        }
+    }
+}
+
+/** Un campo con su botón al lado, para guardar un solo dato sin alargar la pantalla. */
+@Composable
+fun CampoConBoton(
+    etiqueta: String,
+    valor: String,
+    onCambio: (String) -> Unit,
+    boton: String,
+    activo: Boolean,
+    onClick: () -> Unit,
+) {
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Box(Modifier.weight(1f)) { CampoNumero(etiqueta, valor, onCambio) }
+        Button(
+            onClick = onClick,
+            enabled = activo,
+            shape = FormaDeCampo,
+            colors = ButtonDefaults.buttonColors(
+                disabledContainerColor = MaterialTheme.colorScheme.outlineVariant,
+                disabledContentColor = MaterialTheme.colorScheme.onSurfaceVariant,
+            ),
+            modifier = Modifier.padding(top = 6.dp).heightIn(min = 54.dp),
+        ) {
+            Text(boton, fontWeight = FontWeight.SemiBold)
+        }
+    }
+}
+
+/** Para una lista sin nada. [completo] la centra en la pantalla. */
+@Composable
+fun EstadoVacio(@DrawableRes dibujo: Int, titulo: String, detalle: String, completo: Boolean = true) {
+    val alto = if (completo) (LocalConfiguration.current.screenHeightDp - 200).coerceAtLeast(240) else 0
+    Column(
+        Modifier.fillMaxWidth().heightIn(min = alto.dp).padding(24.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(10.dp, Alignment.CenterVertically),
+    ) {
+        Box(
+            Modifier.size(120.dp).background(MaterialTheme.colorScheme.primaryContainer, CircleShape),
+            contentAlignment = Alignment.Center,
+        ) {
+            Image(painterResource(dibujo), null, Modifier.size(76.dp).alpha(0.7f))
+        }
+        Text(titulo, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
+        Text(detalle, textAlign = TextAlign.Center, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+}
+
+/** Línea muy tenue entre renglones de una tarjeta. */
+@Composable
+fun Divisor() = HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
 
 @Composable
 fun CampoNumero(etiqueta: String, valor: String, onCambio: (String) -> Unit) {
@@ -235,7 +442,7 @@ fun CampoNumero(etiqueta: String, valor: String, onCambio: (String) -> Unit) {
         onValueChange = onCambio,
         label = { Text(etiqueta) },
         singleLine = true,
-        shape = Redondeado,
+        shape = FormaDeCampo,
         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
         colors = coloresDeCampo(),
         modifier = Modifier.fillMaxWidth(),
@@ -249,7 +456,7 @@ fun CampoTexto(etiqueta: String, valor: String, onCambio: (String) -> Unit) {
         onValueChange = onCambio,
         label = { Text(etiqueta) },
         singleLine = true,
-        shape = Redondeado,
+        shape = FormaDeCampo,
         colors = coloresDeCampo(),
         modifier = Modifier.fillMaxWidth(),
     )
@@ -260,8 +467,19 @@ fun Dato(nombre: String, valor: String, @DrawableRes dibujo: Int? = null) {
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
         dibujo?.let { Image(painterResource(it), null, Modifier.padding(end = 8.dp).size(24.dp)) }
         Text(nombre, Modifier.weight(1f).padding(end = 8.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
-        Text(valor, fontWeight = FontWeight.Bold)
+        val tono = tonoDe(valor)
+        if (tono == null) Text(valor, fontWeight = FontWeight.Bold) else Pastilla(valor, tono)
     }
+}
+
+/** Los valores que son un estado se enseñan como pastilla. */
+private fun tonoDe(valor: String): Tono? = when {
+    valor.startsWith("Sin entrada") || valor.startsWith("Falta contar") -> Tono.ATENCION
+    valor in setOf("Sin corte", "Falta", "Ruta abierta", "Sin confirmar", "Por verificar", "Esperando al dueño", "Pendiente", "Sin comprobante") ->
+        Tono.ATENCION
+    valor in setOf("Confirmada", "Confirmado", "Aprobada", "Autorizada") -> Tono.BIEN
+    valor in setOf("Con diferencia", "Rechazado", "Rechazada", "No aceptada") -> Tono.MAL
+    else -> null
 }
 
 @Composable
@@ -290,7 +508,7 @@ fun Tarjeta(titulo: String, contenido: @Composable ColumnScope.() -> Unit) {
 fun TurnoTerminado(continuar: () -> Unit) {
     Aviso("Tu turno terminó. Ya no se puede capturar.")
     Text("Si marcaste la salida por error, puedes continuar. Se le avisará al dueño.")
-    BotonSecundario("Fue un error, continuar", continuar)
+    BotonSecundario("Fue un error, continuar", onClick = continuar)
 }
 
 /** Cuánto se ocupó de cada insumo; nulo si todavía no se cuenta. */

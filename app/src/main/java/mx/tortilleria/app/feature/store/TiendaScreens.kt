@@ -1,5 +1,8 @@
 package mx.tortilleria.app.feature.store
 
+import mx.tortilleria.app.core.ui.BotonSalida
+import mx.tortilleria.app.core.ui.EstadoVacio
+import mx.tortilleria.app.core.ui.Seccion
 import androidx.compose.material3.MaterialTheme
 import java.time.temporal.ChronoUnit
 import mx.tortilleria.app.core.modelo.Pedido
@@ -78,10 +81,14 @@ private fun MenuTienda(vm: PrototipoViewModel, id: Int, ir: (String) -> Unit, at
     val e = vm.estado
     val pendientes = e.entregas.count { it.tiendaId == id && it.confirmacion == Confirmacion.PENDIENTE }
     Pantalla(e.tienda(id).nombre, atras) {
-        BotonMenu(R.drawable.ic_por_confirmar, "Entregas por confirmar ($pendientes)") { ir("porConfirmar/$id") }
-        BotonMenu(R.drawable.ic_historial, "Historial") { ir("historial/$id") }
-        BotonMenu(R.drawable.ic_saldo, "Saldo") { ir("saldo/$id") }
-        BotonMenu(R.drawable.ic_nuevo_pedido, "Nuevo pedido") { ir("pedido/$id") }
+        Seccion("Tus entregas y pagos") {
+            BotonMenu(R.drawable.ic_por_confirmar, "Entregas por confirmar ($pendientes)") { ir("porConfirmar/$id") }
+            BotonMenu(R.drawable.ic_historial, "Historial") { ir("historial/$id") }
+            BotonMenu(R.drawable.ic_saldo, "Saldo") { ir("saldo/$id") }
+        }
+        Seccion("Pedidos") {
+            BotonMenu(R.drawable.ic_nuevo_pedido, "Nuevo pedido") { ir("pedido/$id") }
+        }
     }
 }
 
@@ -90,7 +97,7 @@ private fun PorConfirmar(vm: PrototipoViewModel, id: Int, atras: () -> Unit) {
     val pendientes = vm.estado.entregas
         .filter { it.tiendaId == id && it.confirmacion == Confirmacion.PENDIENTE }
     Pantalla("Entregas por confirmar", atras) {
-        if (pendientes.isEmpty()) Text("No tienes entregas por confirmar.")
+        if (pendientes.isEmpty()) EstadoVacio(R.drawable.ic_por_confirmar, "No tienes entregas por confirmar.", "Cuando te dejen tortillas, aparecerán aquí.")
         pendientes.forEach { TarjetaPorConfirmar(vm, it) }
     }
 }
@@ -256,7 +263,7 @@ private fun TarjetaPedido(vm: PrototipoViewModel, pedido: Pedido, titulo: String
         } else {
             if (Pedidos.sePuedeCambiar(pedido, hoy.toString())) BotonSecundario("Cambiar") { cambiando = true }
             if (Pedidos.sePuedeCancelar(pedido, hoy.toString())) {
-                BotonSecundario("Cancelar pedido") { cancelando = true }
+                BotonSalida("Cancelar pedido") { cancelando = true }
             }
         }
     }
@@ -288,7 +295,7 @@ private fun ElegirDia(hoy: LocalDate, elegido: String, elegir: (String) -> Unit)
 fun PedidosRecibidos(vm: PrototipoViewModel, atras: () -> Unit) {
     val e = vm.estado
     Pantalla("Pedidos", atras) {
-        if (e.pedidos.isEmpty()) Text("No hay pedidos.")
+        if (e.pedidos.isEmpty()) EstadoVacio(R.drawable.ic_pedidos, "No hay pedidos.", "Los pedidos de las tiendas aparecerán aquí.")
         e.pedidos.forEach {
             TarjetaPedido(vm, it, "${e.tienda(it.tiendaId).nombre} · ${Pedidos.dia(it.fecha)}, ${it.hora}")
         }

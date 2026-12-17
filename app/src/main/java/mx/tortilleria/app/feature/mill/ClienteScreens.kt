@@ -1,5 +1,7 @@
 package mx.tortilleria.app.feature.mill
 
+import mx.tortilleria.app.R
+import mx.tortilleria.app.core.ui.EstadoVacio
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -35,7 +37,9 @@ fun MiCuenta(vm: MolinoViewModel, id: Int, atras: () -> Unit) {
             val sinConfirmar = hoy.count { it.confirmacion == Confirmacion.PENDIENTE }
             if (sinConfirmar > 0) Text("Entregas sin confirmar: $sinConfirmar")
         }
-        if (entregas.isEmpty() && pagos.isEmpty()) Text("Todavía no hay entregas ni pagos.")
+        if (entregas.isEmpty() && pagos.isEmpty()) {
+            EstadoVacio(R.drawable.ic_entregas, "Todavía no hay entregas ni pagos.", "Lo que te dejen aparecerá aquí.", completo = false)
+        }
 
         entregas.forEach { dejada ->
             Tarjeta("Entrega de las ${dejada.hora}" + if (dejada.anterior) " (día anterior)" else "") {

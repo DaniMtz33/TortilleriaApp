@@ -1,5 +1,8 @@
 package mx.tortilleria.app.feature.auth
 
+import mx.tortilleria.app.core.ui.coloresDeCampo
+import mx.tortilleria.app.core.ui.FormaDeCampo
+import mx.tortilleria.app.core.ui.BotonSalida
 import mx.tortilleria.app.core.ui.Huella
 import mx.tortilleria.app.core.ui.BotonHuella
 import androidx.compose.ui.platform.LocalContext
@@ -42,7 +45,8 @@ private fun CampoPin(etiqueta: String, valor: String, onCambio: (String) -> Unit
         onValueChange = { nuevo -> onCambio(nuevo.filter { it.isDigit() }.take(DIGITOS_PIN)) },
         label = { Text(etiqueta) },
         singleLine = true,
-        shape = RoundedCornerShape(16.dp),
+        shape = FormaDeCampo,
+        colors = coloresDeCampo(),
         visualTransformation = PasswordVisualTransformation(),
         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword),
         modifier = Modifier.fillMaxWidth(),
@@ -87,24 +91,27 @@ fun Inicio(
             Portada("Hola, ${cuenta.nombre}", "${cuenta.rol.texto} · ${cuenta.negocio.texto}")
             BotonGrande("Entrar a mi pantalla") { abrirMiPantalla(cuenta) }
             BotonHuella()
-            BotonSecundario("Cerrar sesión") {
+            if (cuenta.rol == Rol.DUENO) {
+                val molino = cuenta.negocio == Negocio.TORTILLERIA
+                val otro = if (molino) Negocio.MOLINO else Negocio.TORTILLERIA
+                val cual = if (molino) "molino de masa" else "tortillería"
+                val dibujo = if (molino) R.drawable.ic_molino else R.drawable.ic_tortilleria
+                if (acceso.cuentas.otroDe(cuenta) != null) {
+                    BotonSecundario("Ir a mi $cual", dibujo) { acceso.irAOtroNegocio()?.let(abrirMiPantalla) }
+                } else if (acceso.cuentas.duenoDe(otro) == null) {
+                    BotonSecundario("También tengo ${if (molino) "un molino de masa" else "una tortillería"}", dibujo) {
+                        acceso.irAOtroNegocio()?.let(abrirMiPantalla)
+                    }
+                }
+            }
+            BotonSalida("Cerrar sesión") {
                 confirmarBorrado = false
                 Huella.activar(contexto, false)
                 acceso.cerrarSesion()
             }
             if (cuenta.rol == Rol.DUENO) {
-                val molino = cuenta.negocio == Negocio.TORTILLERIA
-                val otro = if (molino) Negocio.MOLINO else Negocio.TORTILLERIA
-                val cual = if (molino) "molino de masa" else "tortillería"
-                if (acceso.cuentas.otroDe(cuenta) != null) {
-                    BotonSecundario("Ir a mi $cual") { acceso.irAOtroNegocio()?.let(abrirMiPantalla) }
-                } else if (acceso.cuentas.duenoDe(otro) == null) {
-                    BotonSecundario("También tengo ${if (molino) "un molino de masa" else "una tortillería"}") {
-                        acceso.irAOtroNegocio()?.let(abrirMiPantalla)
-                    }
-                }
                 if (!confirmarBorrado) {
-                    BotonSecundario("Borrar y empezar de nuevo (prueba)") { confirmarBorrado = true }
+                    BotonSalida("Borrar y empezar de nuevo (prueba)") { confirmarBorrado = true }
                 } else {
                     Aviso("Se borran datos, cuentas y códigos QR. No se puede deshacer.")
                     BotonSecundario("Sí, borrar todo") {

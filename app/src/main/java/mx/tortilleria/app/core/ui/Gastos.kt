@@ -1,5 +1,6 @@
 package mx.tortilleria.app.core.ui
 
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.foundation.layout.size
 import androidx.compose.ui.res.painterResource
 import androidx.compose.foundation.Image
@@ -58,16 +59,26 @@ fun FormularioGasto(
                         containerColor = if (marcada) MaterialTheme.colorScheme.primaryContainer
                         else MaterialTheme.colorScheme.surface,
                     ),
-                    border = if (marcada) BorderStroke(2.dp, MaterialTheme.colorScheme.primary) else null,
+                    border = BorderStroke(
+                        if (marcada) 2.dp else 1.dp,
+                        if (marcada) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant,
+                    ),
                     modifier = Modifier.weight(1f),
                 ) {
                     Column(
-                        Modifier.fillMaxWidth().heightIn(min = 88.dp).padding(8.dp),
+                        Modifier.fillMaxWidth().height(112.dp).padding(6.dp),
                         horizontalAlignment = Alignment.CenterHorizontally,
                         verticalArrangement = Arrangement.Center,
                     ) {
                         Image(painterResource(categoria.dibujo), null, Modifier.size(44.dp))
-                        Text(categoria.texto, textAlign = TextAlign.Center, style = MaterialTheme.typography.bodySmall)
+                        Text(
+                            categoria.texto,
+                            textAlign = TextAlign.Center,
+                            style = MaterialTheme.typography.bodySmall,
+                            fontWeight = if (marcada) FontWeight.Bold else FontWeight.Normal,
+                            minLines = 2,
+                            maxLines = 2,
+                        )
                     }
                 }
             }

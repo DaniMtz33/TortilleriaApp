@@ -85,14 +85,14 @@ fun BotonHuella() {
     if (!Huella.disponible(contexto)) return
     var activada by remember { mutableStateOf(Huella.activada(contexto)) }
     if (activada) {
-        BotonSecundario("Dejar de pedir mi huella") {
+        BotonSecundario("Dejar de pedir mi huella", icono = IconoHuella) {
             Huella.pedir(contexto) {
                 Huella.activar(contexto, false)
                 activada = false
             }
         }
     } else {
-        BotonSecundario("Entrar con mi huella") {
+        BotonSecundario("Entrar con mi huella", icono = IconoHuella) {
             Huella.pedir(contexto) {
                 Huella.activar(contexto, true)
                 activada = true
@@ -130,7 +130,7 @@ fun ConHuella(haySesion: Boolean, cerrarSesion: () -> Unit, contenido: @Composab
             Pantalla("Tlaxcalli") {
                 Portada("Tlaxcalli", "Pon tu huella para entrar.")
                 BotonGrande("Usar mi huella") { Huella.pedir(contexto) { tapada = false } }
-                BotonSecundario("Cerrar sesión") {
+                BotonSalida("Cerrar sesión") {
                     Huella.activar(contexto, false)
                     tapada = false
                     cerrarSesion()

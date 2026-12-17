@@ -39,7 +39,8 @@ fun TemaTortilleria(contenido: @Composable () -> Unit) {
         surfaceContainer = superficie,
         surfaceContainerHigh = superficie,
         surfaceContainerHighest = superficie,
-        outline = ocre,
+        // Neutro: el ocre se queda para acentos, así un campo no parece botón.
+        outline = Color(0xFFCBC2B1),
         outlineVariant = colorResource(R.color.borde_sutil),
         error = colorResource(R.color.rojo_error),
         errorContainer = colorResource(R.color.rojo_suave),

@@ -1,5 +1,10 @@
 package mx.tortilleria.app.feature.owner
 
+import mx.tortilleria.app.core.ui.CampoConBoton
+import mx.tortilleria.app.core.ui.Opciones
+import mx.tortilleria.app.core.ui.EstadoVacio
+import mx.tortilleria.app.core.ui.Seccion
+import mx.tortilleria.app.core.ui.Divisor
 import mx.tortilleria.app.R
 import mx.tortilleria.app.core.modelo.Gasto
 import mx.tortilleria.app.core.ui.RenglonGasto
@@ -57,12 +62,16 @@ fun ResumenDueno(vm: PrototipoViewModel, ir: (String) -> Unit, atras: () -> Unit
     Pantalla("Resumen del día", atras) {
         Tarjeta("Hoy") {
             Dato("Producido", if (e.insumosContados) kilos(e.producidoG) else "Falta contar insumos")
+            Divisor()
             Dato("Entregado a tiendas", kilos(e.entregadoG))
+            Divisor()
             Dato("Vendido en mostrador", e.corte?.let { kilos(it.mostradorG) } ?: "Sin corte")
+            Divisor()
             Dato("Diferencia de caja", e.corte?.let { pesos(it.diferencia) } ?: "Sin corte")
         }
         Tarjeta("Personal") {
             Dato("Encargado", "${e.entradaEncargado ?: "Sin entrada"} a ${e.salidaEncargado ?: "—"}")
+            Divisor()
             Dato("Repartidor", "${e.entradaRepartidor ?: "Sin entrada"} a ${e.salidaRepartidor ?: "—"}")
         }
         e.avisosDeTurno.forEach { Aviso(it) }
@@ -71,18 +80,24 @@ fun ResumenDueno(vm: PrototipoViewModel, ir: (String) -> Unit, atras: () -> Unit
         val diferencias = e.entregas.count { it.confirmacion == Confirmacion.CON_DIFERENCIA }
         if (diferencias > 0) Aviso("Tiendas que reportan diferencia: $diferencias")
         val solicitudes = e.solicitudes.count { it.estado == EstadoSolicitud.PENDIENTE }
-        BotonMenu(R.drawable.ic_solicitudes, "Solicitudes de cambio ($solicitudes)") { ir("solicitudes") }
-        BotonMenu(R.drawable.ic_gastos, "Registrar gasto") { ir("gastosDueno") }
-        BotonMenu(R.drawable.ic_gastos_mes, "Gastos del mes") { ir("gastosMes") }
-        BotonMenu(R.drawable.ic_corte, "Detalle del corte", activo = e.corte != null) { ir("detalleCorte") }
-        BotonMenu(R.drawable.ic_entregas, "Entregas por tienda") { ir("entregas") }
-        BotonMenu(R.drawable.ic_pagos, "Pagos por verificar ($porVerificar)") { ir("pagos") }
-        BotonMenu(R.drawable.ic_adeudos, "Adeudos por tienda") { ir("adeudos") }
-        BotonMenu(R.drawable.ic_alta_tienda, "Alta de tienda") { ir("altaTienda") }
-        BotonMenu(R.drawable.ic_pedidos, "Pedidos (${e.pedidos.count { !it.cancelado }})") { ir("pedidos") }
-        BotonMenu(R.drawable.ic_precios, "Precios y rendimientos") { ir("catalogo") }
-        BotonMenu(R.drawable.ic_qr, "Códigos QR") { ir("qr/TORTILLERIA") }
-        BotonMenu(R.drawable.ic_personal, "Personal y accesos") { ir("personal/TORTILLERIA") }
+        Seccion("Operación y caja") {
+            BotonMenu(R.drawable.ic_solicitudes, "Solicitudes de cambio ($solicitudes)") { ir("solicitudes") }
+            BotonMenu(R.drawable.ic_gastos, "Registrar gasto") { ir("gastosDueno") }
+            BotonMenu(R.drawable.ic_gastos_mes, "Gastos del mes") { ir("gastosMes") }
+            BotonMenu(R.drawable.ic_corte, "Detalle del corte", activo = e.corte != null) { ir("detalleCorte") }
+        }
+        Seccion("Tiendas y entregas") {
+            BotonMenu(R.drawable.ic_entregas, "Entregas por tienda") { ir("entregas") }
+            BotonMenu(R.drawable.ic_pagos, "Pagos por verificar ($porVerificar)") { ir("pagos") }
+            BotonMenu(R.drawable.ic_adeudos, "Adeudos por tienda") { ir("adeudos") }
+            BotonMenu(R.drawable.ic_alta_tienda, "Alta de tienda") { ir("altaTienda") }
+            BotonMenu(R.drawable.ic_pedidos, "Pedidos (${e.pedidos.count { !it.cancelado }})") { ir("pedidos") }
+        }
+        Seccion("Configuración") {
+            BotonMenu(R.drawable.ic_precios, "Precios y rendimientos") { ir("catalogo") }
+            BotonMenu(R.drawable.ic_qr, "Códigos QR") { ir("qr/TORTILLERIA") }
+            BotonMenu(R.drawable.ic_personal, "Personal y accesos") { ir("personal/TORTILLERIA") }
+        }
     }
 }
 
@@ -117,7 +132,7 @@ fun PagosPorVerificar(vm: PrototipoViewModel, atras: () -> Unit) {
     val e = vm.estado
     Pantalla("Pagos por revisar", atras) {
         val pagos = e.pagos.filter { it.forma != FormaPago.EFECTIVO || it.porTienda }
-        if (pagos.isEmpty()) Text("No hay pagos que revisar.")
+        if (pagos.isEmpty()) EstadoVacio(R.drawable.ic_pagos, "No hay pagos que revisar.", "Las transferencias y depósitos aparecerán aquí.")
         pagos.forEach { pago ->
             Tarjeta(e.tienda(pago.tiendaId).nombre) {
                 Dato(pago.forma.texto, pesos(pago.centavos))
@@ -149,13 +164,7 @@ private fun PreguntaNixtamal(vm: PrototipoViewModel) {
             if (si) "Sí, muelo mi maíz. Se cuenta el bulto de maíz."
             else "No, me traen la masa. No se usa el bulto de maíz.",
         )
-        if (si) {
-            BotonGrande("✓ Nixtamalizo") {}
-            BotonSecundario("No nixtamalizo") { vm.cambiarNixtamal(false) }
-        } else {
-            BotonSecundario("Nixtamalizo") { vm.cambiarNixtamal(true) }
-            BotonGrande("✓ No nixtamalizo") {}
-        }
+        Opciones(listOf(true, false), si, { if (it) "Nixtamalizo" else "No nixtamalizo" }) { vm.cambiarNixtamal(it) }
     }
 }
 
@@ -241,7 +250,7 @@ fun ResumenDelMes(gastos: List<Gasto>, atras: () -> Unit) {
 fun Solicitudes(vm: PrototipoViewModel, atras: () -> Unit) {
     val e = vm.estado
     Pantalla("Solicitudes de cambio", atras) {
-        if (e.solicitudes.isEmpty()) Text("No hay solicitudes.")
+        if (e.solicitudes.isEmpty()) EstadoVacio(R.drawable.ic_solicitudes, "No hay solicitudes.", "Cuando alguien pida un cambio, lo verás aquí.")
         e.solicitudes.asReversed().forEach { s ->
             val titulo = if (s.viajeId == null) {
                 "Sobrante de " + e.insumos.first { it.id == s.insumoId }.nombre
@@ -269,6 +278,7 @@ fun Solicitudes(vm: PrototipoViewModel, atras: () -> Unit) {
 fun EntregasPorTienda(vm: PrototipoViewModel, atras: () -> Unit) {
     val e = vm.estado
     Pantalla("Entregas por tienda", atras) {
+        if (e.tiendas.isEmpty()) EstadoVacio(R.drawable.ic_entregas, "Todavía no hay tiendas.", "Da de alta una tienda para ver sus entregas.")
         e.tiendas.forEach { tienda ->
             Tarjeta(tienda.nombre) {
                 val entregas = e.entregas.filter { it.tiendaId == tienda.id }
@@ -289,6 +299,7 @@ fun EntregasPorTienda(vm: PrototipoViewModel, atras: () -> Unit) {
 fun Adeudos(vm: PrototipoViewModel, atras: () -> Unit) {
     val e = vm.estado
     Pantalla("Adeudos por tienda", atras) {
+        if (e.tiendas.isEmpty()) EstadoVacio(R.drawable.ic_adeudos, "Todavía no hay tiendas.", "Aquí verás cuánto debe cada una.")
         e.tiendas.forEach { tienda ->
             Tarjeta(tienda.nombre) {
                 Dato("Saldo", pesos(e.saldo(tienda)))
@@ -309,9 +320,8 @@ fun Catalogo(vm: PrototipoViewModel, atras: () -> Unit) {
     Pantalla("Precios y rendimientos", atras) {
         Tarjeta("Mostrador") {
             Dato("Precio actual", pesos(e.precioMostrador) + " por kg")
-            CampoNumero("Precio nuevo ($)", precio) { precio = it }
             val centavos = aCentavos(precio)
-            BotonGrande("Guardar precio", activo = centavos != null && centavos > 0) {
+            CampoConBoton("Precio nuevo ($)", precio, { precio = it }, "Guardar precio", centavos != null && centavos > 0) {
                 vm.cambiarPrecioMostrador(centavos!!)
                 precio = ""
             }
@@ -325,11 +335,11 @@ fun Catalogo(vm: PrototipoViewModel, atras: () -> Unit) {
                     "1 bulto de ${kilos(insumo.pesoBultoG)} da",
                     kilos(Calculos.produccion(insumo.pesoBultoG, insumo.rendimiento)),
                 )
-                CampoNumero("Kilos de tortilla por bulto", rendimiento) { rendimiento = it }
                 val nuevoRend = if (rendimiento.isBlank()) insumo.rendimiento else {
                     aGramos(rendimiento)?.let { Calculos.rendimientoPorBulto(it, insumo.pesoBultoG) }
                 }
-                BotonGrande("Guardar", activo = rendimiento.isNotBlank() && nuevoRend != null && nuevoRend in 1..10_000) {
+                val sirve = rendimiento.isNotBlank() && nuevoRend != null && nuevoRend in 1..10_000
+                CampoConBoton("Kilos de tortilla por bulto", rendimiento, { rendimiento = it }, "Guardar", sirve) {
                     vm.configurarInsumo(insumo.id, nuevoRend!!)
                     rendimiento = ""
                 }
