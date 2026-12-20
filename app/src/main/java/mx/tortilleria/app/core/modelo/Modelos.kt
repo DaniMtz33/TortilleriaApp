@@ -59,7 +59,24 @@ enum class EstadoSolicitud(val texto: String) {
 }
 
 /** Kilos que se lleva el repartidor en una salida. */
-data class Viaje(val id: Int, val gramos: Long, val hora: String, val confirmado: Boolean = false)
+data class Viaje(
+    val id: Int,
+    val gramos: Long,
+    val hora: String,
+    val confirmado: Boolean = false,
+    val repartidorId: String = "",
+)
+
+data class Repartidor(val id: String, val nombre: String, val activo: Boolean = true)
+
+/**
+ * Repartidores que sacaron carga y todavía no cierran su ruta. Una carga sin nombre ("") queda
+ * cubierta con el cierre de cualquiera.
+ */
+fun rutasSinCerrar(viajes: List<Viaje>, cierres: List<CierreRuta>): List<String> =
+    viajes.map { it.repartidorId }.distinct().filter { quien ->
+        if (quien.isEmpty()) cierres.isEmpty() else cierres.none { it.repartidorId == quien }
+    }
 
 /** Si se corrigen los kilos, el repartidor tiene que volver a confirmarlos (RF-09). */
 fun List<Viaje>.corregir(id: Int, gramos: Long) =
@@ -113,6 +130,7 @@ data class Entrega(
     val confirmacion: Confirmacion = Confirmacion.PENDIENTE,
     val recibidoG: Long? = null,
     val nota: String = "",
+    val repartidorId: String = "",
 ) {
     val importe get() = Calculos.importe(gramos, precioCentavos)
     val importeDevuelto get() = Calculos.importe(devueltoG, precioCentavos)
@@ -183,7 +201,15 @@ fun List<Gasto>.porCategoria(mes: String): List<Pair<CategoriaGasto, Long>> =
         .map { (categoria, gastos) -> categoria to gastos.sumOf { it.centavos } }
         .sortedByDescending { it.second }
 
-data class CierreRuta(val devueltoG: Long, val mermaG: Long, val efectivoEntregado: Long)
+data class CierreRuta(
+    val devueltoG: Long,
+    val mermaG: Long,
+    val efectivoEntregado: Long,
+    val repartidorId: String = "",
+    /** Lo que ese repartidor cobró y gastó al cerrar, para cuadrar su efectivo. */
+    val cobrado: Long = 0,
+    val gastos: Long = 0,
+)
 
 /** Lo ocupado de un insumo en el día y la tortilla que le corresponde. */
 data class Uso(val nombre: String, val consumoG: Long, val tortillaG: Long)

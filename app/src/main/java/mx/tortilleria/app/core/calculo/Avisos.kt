@@ -10,7 +10,7 @@ import mx.tortilleria.app.core.ui.pesos
  */
 object Avisos {
 
-    fun de(rol: Rol, coleccion: String, datos: Map<String, Any?>, nuevo: Boolean): String? {
+    fun de(rol: Rol, coleccion: String, datos: Map<String, Any?>, nuevo: Boolean, uid: String = ""): String? {
         fun numero(campo: String) = (datos[campo] as? Number)?.toLong() ?: 0
         fun texto(campo: String) = datos[campo] as? String
         return when (coleccion) {
@@ -23,7 +23,8 @@ object Avisos {
                 else -> null
             }
             "loads" -> when {
-                rol == Rol.REPARTIDOR && texto("confirmadaPor") == null ->
+                rol == Rol.REPARTIDOR && texto("confirmadaPor") == null &&
+                    (texto("driverId") == null || texto("driverId") == uid) ->
                     "Tienes una carga de ${kilos(numero("gramos"))} por confirmar."
                 rol == Rol.ENCARGADO && !nuevo && texto("confirmadaPor") != null ->
                     "El repartidor confirmó la carga de ${kilos(numero("gramos"))}."

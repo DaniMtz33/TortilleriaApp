@@ -1,5 +1,6 @@
 package mx.tortilleria.app.feature.owner
 
+import mx.tortilleria.app.feature.branch.RutasPorRepartidor
 import mx.tortilleria.app.core.ui.CampoConBoton
 import mx.tortilleria.app.core.ui.Opciones
 import mx.tortilleria.app.core.ui.EstadoVacio
@@ -69,6 +70,7 @@ fun ResumenDueno(vm: PrototipoViewModel, ir: (String) -> Unit, atras: () -> Unit
             Divisor()
             Dato("Diferencia de caja", e.corte?.let { pesos(it.diferencia) } ?: "Sin corte")
         }
+        RutasPorRepartidor(e)
         Tarjeta("Personal") {
             Dato("Encargado", "${e.entradaEncargado ?: "Sin entrada"} a ${e.salidaEncargado ?: "—"}")
             Divisor()

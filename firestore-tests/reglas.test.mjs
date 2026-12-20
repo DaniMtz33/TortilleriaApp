@@ -294,3 +294,10 @@ test('solo el dueño elimina a alguien de su lista', async () => {
   assert.equal(await cambiar(repartidor, `${N}/users/enc`, { eliminado: true }), NO);
   assert.equal(await cambiar(dueno, `${N}/users/enc`, { eliminado: true }), SI);
 });
+
+test('cada repartidor confirma solo sus cargas y el encargado ve quiénes reparten', async () => {
+  assert.equal(await crear(encargado, `${N}/loads`, 'suya', { gramos: 1000, driverId: 'rep' }), SI);
+  assert.equal(await crear(encargado, `${N}/loads`, 'ajena', { gramos: 1000, driverId: 'otro' }), SI);
+  assert.equal(await cambiar(repartidor, `${N}/loads/ajena`, { confirmadaPor: 'rep' }), NO);
+  assert.equal(await cambiar(repartidor, `${N}/loads/suya`, { confirmadaPor: 'rep' }), SI);
+});

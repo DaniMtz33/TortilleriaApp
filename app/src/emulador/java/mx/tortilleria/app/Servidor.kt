@@ -1,5 +1,6 @@
 package mx.tortilleria.app
 
+import android.widget.Toast
 import com.google.firebase.firestore.ListenerRegistration
 import mx.tortilleria.app.core.datos.NombreNegocio
 import mx.tortilleria.app.core.calculo.Avisos
@@ -142,7 +143,7 @@ class Servidor private constructor(private val contexto: Context) {
         val sesion = abierta() ?: return null
         return runCatching {
             val doc = Tasks.await(base.document("businesses/$negocio/$coleccion/$id").get(), 8, TimeUnit.SECONDS)
-            doc.data?.let { Avisos.de(sesion.rol, coleccion, it, nuevo) }
+            doc.data?.let { Avisos.de(sesion.rol, coleccion, it, nuevo, FirebaseAuth.getInstance().currentUser?.uid.orEmpty()) }
         }.getOrNull()
     }
 
@@ -207,8 +208,17 @@ class Servidor private constructor(private val contexto: Context) {
         NombreNegocio.guardar(contexto, negocio, nombre)
     }
 
-    suspend fun personal(negocio: String): List<Empleado> =
-        base.collection("businesses/$negocio/users").get().esperar().documents.filter {
+    suspend fun personal(negocio: String): List<Empleado> {
+        val leido = base.collection("businesses/$negocio/users").get().esperar()
+        // Sin señal la copia puede estar incompleta: con ella no se quita a nadie del teléfono.
+        if (!leido.metadata.isFromCache) {
+            ajustarConocidas(
+                negocio,
+                leido.documents.filter { it.getBoolean("activo") == true && it.getBoolean("eliminado") != true }
+                    .associate { it.id to it.getString("nombre").orEmpty() },
+            )
+        }
+        return leido.documents.filter {
             it.getBoolean("eliminado") != true
         }.map {
             Empleado(
@@ -216,6 +226,7 @@ class Servidor private constructor(private val contexto: Context) {
                 it.getString("tienda")?.toIntOrNull(),
             )
         }.sortedBy { it.nombre }
+    }
 
     /**
      * Quita el acceso y saca a la persona de la lista. Su registro no se borra, porque de él
@@ -256,10 +267,15 @@ class Servidor private constructor(private val contexto: Context) {
     suspend fun canjear(codigo: String, pin: String) =
         responder(llamar("canjearInvitacion", mapOf("codigo" to codigo, "pin" to pin)), "Código")
 
-    suspend fun entrar(persona: Persona, pin: String) = responder(
-        llamar("entrarConPin", mapOf("negocio" to persona.negocio, "uid" to persona.uid, "pin" to pin)),
-        "PIN",
-    )
+    suspend fun entrar(persona: Persona, pin: String): Respuesta {
+        val datos = llamar("entrarConPin", mapOf("negocio" to persona.negocio, "uid" to persona.uid, "pin" to pin))
+        // De baja, eliminado o con código nuevo: ese acceso ya no sirve y sale de "¿Quién eres?".
+        if (datos["entro"] != true && datos["minutos"] == null && (datos["quedan"] as? Number)?.toInt() == 0) {
+            guardarConocidas(conocidas().filterNot { it.negocio == persona.negocio && it.uid == persona.uid })
+            Toast.makeText(contexto, "Ese acceso ya no sirve. Pide un código nuevo al dueño.", Toast.LENGTH_LONG).show()
+        }
+        return responder(datos, "PIN")
+    }
 
     private suspend fun responder(datos: Map<*, *>, que: String): Respuesta {
         if (datos["entro"] != true) {
@@ -299,7 +315,20 @@ class Servidor private constructor(private val contexto: Context) {
 
     private fun recordar(persona: Persona) {
         val otras = conocidas().filterNot { it.negocio == persona.negocio && it.uid == persona.uid }
-        val lineas = (otras + persona).map {
+        guardarConocidas(otras + persona)
+    }
+
+    /** Quita de este teléfono a quien ya no tiene acceso en [negocio] y pone los nombres corregidos. */
+    private fun ajustarConocidas(negocio: String, vigentes: Map<String, String>) {
+        guardarConocidas(
+            conocidas().mapNotNull {
+                if (it.negocio != negocio) it else vigentes[it.uid]?.let { nombre -> it.copy(nombre = nombre) }
+            },
+        )
+    }
+
+    private fun guardarConocidas(personas: List<Persona>) {
+        val lineas = personas.map {
             listOf(it.negocio, it.uid, it.nombre.replace('\n', ' '), it.rol.name, it.cliente ?: "").joinToString("\n")
         }
         memoria.edit().putStringSet("personas", lineas.toSet()).apply()

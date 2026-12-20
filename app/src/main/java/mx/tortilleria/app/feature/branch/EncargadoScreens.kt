@@ -1,5 +1,7 @@
 package mx.tortilleria.app.feature.branch
 
+import mx.tortilleria.app.core.ui.Opciones
+import mx.tortilleria.app.core.datos.Estado
 import mx.tortilleria.app.core.ui.Nota
 import mx.tortilleria.app.core.ui.CampoConBoton
 import mx.tortilleria.app.core.ui.Divisor
@@ -105,6 +107,7 @@ private fun ProduccionYCorte(vm: PrototipoViewModel) {
             pendientes.forEach { Text("• $it") }
             return@Tarjeta
         }
+        RutasPorRepartidor(e)
         Dato("Cargado a reparto", kilos(e.cargaG ?: 0))
         Dato("Regresó el repartidor", kilos(e.cierreRuta?.devueltoG ?: 0))
         Dato("Efectivo de reparto en caja", pesos(e.cierreRuta?.efectivoEntregado ?: 0))
@@ -210,14 +213,27 @@ fun Carga(vm: PrototipoViewModel, atras: () -> Unit) {
     val e = vm.estado
     Pantalla("Carga a reparto", atras) {
         Cifra("Total que se llevó hoy", kilos(e.cargaG ?: 0))
-        if (e.corte == null && e.cierreRuta == null) {
+        // Quien ya cerró su ruta no puede llevarse otra carga.
+        val libres = e.repartidores.filter { r -> r.activo && e.cierres.none { it.repartidorId == r.id } }
+        val abierta = if (e.repartidores.isEmpty()) e.cierreRuta == null else libres.isNotEmpty()
+        var elegido by rememberSaveable { mutableStateOf("") }
+        val quien = libres.singleOrNull() ?: libres.firstOrNull { it.id == elegido }
+        if (e.corte == null && abierta) {
             Tarjeta(null) {
+                if (libres.size > 1) {
+                    Text("¿Quién se la lleva?")
+                    Opciones(libres, quien, { it.nombre }) { elegido = it.id }
+                } else if (quien != null) {
+                    Dato("Se la lleva", quien.nombre)
+                }
                 CampoNumero("Llevaré (kg)", texto) { texto = it }
                 val gramos = aGramos(texto)
                 Nota("Se guarda con la hora. Para cambiarlo hay que pedir permiso al dueño.")
-                BotonGrande("Anotar carga", activo = gramos != null && gramos > 0) {
-                    vm.cargar(gramos!!)
+                val falta = libres.size > 1 && quien == null
+                BotonGrande("Anotar carga", activo = gramos != null && gramos > 0 && !falta) {
+                    vm.cargar(gramos!!, quien?.id.orEmpty())
                     texto = ""
+                    elegido = ""
                 }
             }
         } else {
@@ -230,7 +246,9 @@ fun Carga(vm: PrototipoViewModel, atras: () -> Unit) {
 @Composable
 private fun ViajeAnotado(vm: PrototipoViewModel, viaje: Viaje) {
     Tarjeta("${viaje.hora} · ${kilos(viaje.gramos)}") {
-        Text(if (viaje.confirmado) "El repartidor confirmó." else "Falta que confirme el repartidor.")
+        val e = vm.estado
+        val quien = if (viaje.repartidorId.isEmpty()) "El repartidor" else e.nombreRepartidor(viaje.repartidorId)
+        Text(if (viaje.confirmado) "$quien confirmó." else "Falta que confirme ${quien.replaceFirst("El ", "el ")}.")
         PedirCambio(vm, viaje, porRepartidor = false)
     }
 }
@@ -291,6 +309,35 @@ fun Gastos(vm: PrototipoViewModel, atras: () -> Unit) {
         }
         e.gastos.filter { !it.anterior && it.quien == QuienGasta.ENCARGADO }.asReversed().forEach {
             RenglonGasto(it)
+        }
+    }
+}
+
+/** Con más de un repartidor, las cuentas de cada quien por separado. */
+@Composable
+fun RutasPorRepartidor(e: Estado) {
+    val ids = (e.viajes.map { it.repartidorId } + e.cierres.map { it.repartidorId }).distinct().filter { it.isNotEmpty() }
+    if (ids.size < 2) return
+    ids.forEach { id ->
+        Tarjeta(e.nombreRepartidor(id)) {
+            val cargado = e.viajes.filter { it.repartidorId == id }.sumOf { it.gramos }
+            val entregado = e.entregas.filter { it.repartidorId == id }.sumOf { it.gramos }
+            Dato("Cargado", kilos(cargado))
+            Dato("Entregado", kilos(entregado))
+            val cierre = e.cierres.firstOrNull { it.repartidorId == id }
+            if (cierre == null) {
+                Text("Todavía no cierra su ruta.")
+            } else {
+                Dato("Regresó", kilos(cierre.devueltoG))
+                Dato("Efectivo entregado", pesos(cierre.efectivoEntregado))
+                val kg = Calculos.cuadreRuta(cargado, entregado, cierre.devueltoG, cierre.mermaG)
+                val dinero = Calculos.cuadreEfectivo(cierre.cobrado, cierre.efectivoEntregado, cierre.gastos)
+                if (kg != 0L) Aviso(if (kg > 0) "Faltan ${kilos(kg)}" else "Sobran ${kilos(-kg)}")
+                if (dinero != 0L) Aviso(
+                    if (dinero > 0) "Falta efectivo: ${pesos(dinero)}" else "Sobra efectivo: ${pesos(-dinero)}",
+                )
+                if (kg == 0L && dinero == 0L) Text("Cuadra.")
+            }
         }
     }
 }

@@ -105,6 +105,13 @@ test('el corte lo calcula el servidor con la carga y la ruta, y una sola vez', a
   await escribir(repartidor.ficha, 'routes', 'r1', {
     driverId: s(repartidor.uid), fecha: s(hoy), devueltoG: n(3000), mermaG: n(0), efectivoCentavos: n(30000),
   });
+  // Otro repartidor sacó carga: sin su cierre no hay corte.
+  const otro = await persona('Caro', 'repartidor');
+  await escribir(encargado.ficha, 'loads', '2', { gramos: n(1000), fecha: s(hoy), driverId: s(otro.uid) });
+  assert.equal((await llamar('hacerCorte', corte, encargado.ficha)).error, 'FAILED_PRECONDITION');
+  await escribir(otro.ficha, 'routes', 'r2', {
+    driverId: s(otro.uid), fecha: s(hoy), devueltoG: n(1000), mermaG: n(0), efectivoCentavos: n(0),
+  });
   assert.equal((await llamar('hacerCorte', corte, encargado.ficha)).listo, true);
   assert.equal((await llamar('hacerCorte', corte, encargado.ficha)).error, 'ALREADY_EXISTS');
 

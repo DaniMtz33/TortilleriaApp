@@ -33,7 +33,9 @@ service cloud.firestore {
       }
 
       match /users/{id} {
-        allow read: if esDueno() || (sesion() && id == uid());
+        // El encargado necesita saber quiénes reparten para anotarles la carga.
+        allow read: if esDueno() || (sesion() && id == uid())
+          || (es(['encargado']) && resource.data.rol == 'repartidor');
         allow create, update: if esDueno()
           && datos().rol in ['encargado', 'repartidor', 'tienda']
           && datos().keys().hasOnly(['nombre', 'telefono', 'rol', 'branchId', 'activo', 'dispositivos', 'tienda', 'eliminado']);
@@ -123,6 +125,7 @@ service cloud.firestore {
         allow read: if esDueno() || es(['encargado', 'repartidor']);
         allow create: if es(['encargado']) && positivo(datos().gramos) && !('confirmadaPor' in datos());
         allow update: if (es(['repartidor']) && !('confirmadaPor' in resource.data)
+            && resource.data.get('driverId', uid()) == uid()
             && cambiaSolo(['confirmadaPor']) && datos().confirmadaPor == uid())
           // El dueño corrige solo al aprobar una solicitud, y hay que confirmar otra vez (RF-09, RF-13).
           || (esDueno() && cambiaSolo(['gramos', 'confirmadaPor', 'correccionId'])

@@ -1,5 +1,6 @@
 package mx.tortilleria.app
 
+import mx.tortilleria.app.core.modelo.Repartidor
 import com.google.android.gms.tasks.Task
 import com.google.firebase.firestore.DocumentChange
 import com.google.firebase.firestore.DocumentReference
@@ -185,10 +186,26 @@ class Sincronizacion(
     private fun escucharCargas(rol: Rol) {
         escuchas += escuchar(negocio.collection("loads").whereEqualTo("fecha", hoy())) { docs ->
             viajes = docs.mapNotNull { viajeDe(it) }.sortedBy { it.hora }
+                // Cada repartidor ve solo lo suyo (y las cargas viejas, que no dicen de quién son).
+                .filter { rol != Rol.REPARTIDOR || it.repartidorId.isEmpty() || it.repartidorId == uid }
             datos.recibirCargas(viajes, cambios)
         }
         var cierres: Query = negocio.collection("routes").whereEqualTo("fecha", hoy())
-        if (rol == Rol.REPARTIDOR) cierres = cierres.whereEqualTo("driverId", uid)
+        if (rol == Rol.REPARTIDOR) {
+            cierres = cierres.whereEqualTo("driverId", uid)
+            datos.soyRepartidor(uid)
+        } else {
+            escuchas += escuchar(negocio.collection("users").whereEqualTo("rol", "repartidor")) { docs ->
+                datos.recibirRepartidores(
+                    docs.map {
+                        Repartidor(
+                            it.id, it.getString("nombre").orEmpty(),
+                            it.getBoolean("activo") == true && it.getBoolean("eliminado") != true,
+                        )
+                    }.sortedBy { it.nombre },
+                )
+            }
+        }
         escuchas += escuchar(cierres) { docs -> datos.recibirCierres(docs.mapNotNull { cierreDe(it) }) }
         var solicitudes: Query = negocio.collection("changeRequests")
         if (rol == Rol.REPARTIDOR) solicitudes = solicitudes.whereEqualTo("userId", uid)
@@ -273,7 +290,7 @@ class Sincronizacion(
         val d = cambio.document
         // Lo que escribe este mismo teléfono no necesita aviso.
         if (cambio.type == DocumentChange.Type.REMOVED || d.metadata.hasPendingWrites()) return
-        Avisos.de(rol, d.reference.parent.id, d.data, cambio.type == DocumentChange.Type.ADDED)?.let(alAvisar)
+        Avisos.de(rol, d.reference.parent.id, d.data, cambio.type == DocumentChange.Type.ADDED, uid)?.let(alAvisar)
     }
 
     override fun cerrar() = escuchas.forEach { it.remove() }
@@ -291,6 +308,7 @@ class Sincronizacion(
                 confirmacion = Confirmacion.valueOf(d.getString("estadoConfirmacion")!!.uppercase()),
                 recibidoG = d.getLong("gramosRecibidos"),
                 nota = d.getString("nota").orEmpty(),
+                repartidorId = d.getString("driverId").orEmpty(),
             ),
         )
     }.getOrNull()
@@ -310,7 +328,11 @@ class Sincronizacion(
     }.getOrNull()
 
     private fun viajeDe(d: DocumentSnapshot): Viaje? = runCatching {
-        Viaje(d.id.toInt(), d.getLong("gramos")!!, d.getString("hora")!!, d.getString("confirmadaPor") != null)
+        val confirmada = d.getString("confirmadaPor")
+        Viaje(
+            d.id.toInt(), d.getLong("gramos")!!, d.getString("hora")!!, confirmada != null,
+            d.getString("driverId") ?: confirmada.orEmpty(),
+        )
     }.getOrNull()
 
     private fun movimientoDe(d: DocumentSnapshot): MovimientoInsumo? = runCatching {
@@ -353,7 +375,10 @@ class Sincronizacion(
     }.getOrNull()
 
     private fun cierreDe(d: DocumentSnapshot): CierreRuta? = runCatching {
-        CierreRuta(d.getLong("devueltoG")!!, d.getLong("mermaG")!!, d.getLong("efectivoCentavos")!!)
+        CierreRuta(
+            d.getLong("devueltoG")!!, d.getLong("mermaG")!!, d.getLong("efectivoCentavos")!!,
+            d.getString("driverId")!!, d.getLong("cobradoCentavos") ?: 0, d.getLong("gastosCentavos") ?: 0,
+        )
     }.getOrNull()
 
     private fun corteDe(d: DocumentSnapshot): Corte? = runCatching {
@@ -434,8 +459,11 @@ class Sincronizacion(
         )
     }
 
-    override fun cargar(gramos: Long, hora: String) =
-        vigilar(nuevo("loads").set(mapOf("gramos" to gramos, "hora" to hora, "fecha" to hoy(), "cargadaPor" to uid)))
+    override fun cargar(gramos: Long, hora: String, repartidorId: String) {
+        val carga = mutableMapOf<String, Any>("gramos" to gramos, "hora" to hora, "fecha" to hoy(), "cargadaPor" to uid)
+        if (repartidorId.isNotEmpty()) carga["driverId"] = repartidorId
+        vigilar(nuevo("loads").set(carga))
+    }
 
     override fun confirmarCarga(viajeId: Int) =
         vigilar(negocio.collection("loads").document(viajeId.toString()).update("confirmadaPor", uid))
@@ -541,6 +569,7 @@ class Sincronizacion(
                 mapOf(
                     "driverId" to uid, "fecha" to hoy(), "hora" to hora, "devueltoG" to devueltoG,
                     "mermaG" to mermaG, "efectivoCentavos" to efectivoCentavos,
+                    "cobradoCentavos" to datos.estado.efectivoCobrado, "gastosCentavos" to datos.estado.gastosDeRuta,
                 ),
             ),
         )

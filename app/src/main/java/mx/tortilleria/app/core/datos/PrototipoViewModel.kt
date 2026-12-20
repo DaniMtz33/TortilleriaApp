@@ -1,5 +1,7 @@
 package mx.tortilleria.app.core.datos
 
+import mx.tortilleria.app.core.modelo.rutasSinCerrar
+import mx.tortilleria.app.core.modelo.Repartidor
 import mx.tortilleria.app.core.qr.Calcomanias
 import mx.tortilleria.app.core.calculo.Turno
 import mx.tortilleria.app.core.calculo.Turnos
@@ -73,6 +75,11 @@ data class Estado(
     val entregas: List<Entrega> = emptyList(),
     val pagos: List<Pago> = emptyList(),
     val cierreRuta: CierreRuta? = null,
+    /** Con servidor: quiénes reparten y el cierre de cada quien. */
+    val repartidores: List<Repartidor> = emptyList(),
+    val cierres: List<CierreRuta> = emptyList(),
+    /** Solo en el teléfono de un repartidor: su identificador. */
+    val yo: String = "",
     val corte: Corte? = null,
     val pedidos: List<Pedido> = emptyList(),
     val sobranteAyerG: Long = 0,
@@ -89,7 +96,8 @@ data class Estado(
     val cargaG: Long? get() = if (viajes.isEmpty()) null else viajes.sumOf { it.gramos }
     val cargaConfirmada get() = viajes.isNotEmpty() && viajes.all { it.confirmado }
     val insumosContados get() = insumosEnUso.all { it.existenciaFinalG != null }
-    val entregadoG get() = entregas.sumOf { it.gramos }
+    val entregadoG get() = entregas.filter { yo.isEmpty() || it.repartidorId == yo }.sumOf { it.gramos }
+    fun nombreRepartidor(id: String) = repartidores.firstOrNull { it.id == id }?.nombre ?: "Repartidor"
     /** Lo de hoy que salió de la caja del local. */
     val gastosTotal
         get() = gastos.filter { !it.anterior && it.deCaja && it.quien != QuienGasta.REPARTIDOR }
@@ -118,7 +126,7 @@ interface Nube {
     fun responder(entregaId: Int, recibidoG: Long?, nota: String)
     fun pagar(tiendaId: Int, centavos: Long, forma: FormaPago, conComprobante: Boolean, porTienda: Boolean, hora: String)
     fun resolver(pagoId: Int, estado: EstadoPago)
-    fun cargar(gramos: Long, hora: String)
+    fun cargar(gramos: Long, hora: String, repartidorId: String)
     fun confirmarCarga(viajeId: Int)
     fun resolverCambio(solicitudId: Int, aprobar: Boolean)
     fun pedirCambioDeCarga(
@@ -239,7 +247,15 @@ class PrototipoViewModel(app: Application) : AndroidViewModel(app) {
         val cierre = if (cierres.isEmpty()) null else CierreRuta(
             cierres.sumOf { it.devueltoG }, cierres.sumOf { it.mermaG }, cierres.sumOf { it.efectivoEntregado },
         )
-        estado = estado.copy(cierreRuta = cierre)
+        estado = estado.copy(cierreRuta = cierre, cierres = cierres)
+    }
+
+    fun recibirRepartidores(lista: List<Repartidor>) {
+        estado = estado.copy(repartidores = lista)
+    }
+
+    fun soyRepartidor(uid: String) {
+        estado = estado.copy(yo = uid)
     }
 
     fun recibirCorte(corte: Corte?) {
@@ -259,6 +275,7 @@ class PrototipoViewModel(app: Application) : AndroidViewModel(app) {
         estado = estado.copy(
             tiendas = leerTiendas(), pedidos = emptyList(), entregas = emptyList(), pagos = emptyList(),
             viajes = emptyList(), cierreRuta = null, corte = null, fondo = null,
+            repartidores = emptyList(), cierres = emptyList(), yo = "",
             insumos = leerInsumos(), solicitudes = leerSolicitudes(), gastos = leerGastos(),
             entradaEncargado = null, salidaEncargado = null, entradaRepartidor = null, salidaRepartidor = null,
             avisosDeTurno = emptyList(),
@@ -559,9 +576,9 @@ class PrototipoViewModel(app: Application) : AndroidViewModel(app) {
         mandarAjustes()
     }
 
-    fun cargar(gramos: Long) {
+    fun cargar(gramos: Long, repartidorId: String = "") {
         nube?.let {
-            it.cargar(gramos, ahora())
+            it.cargar(gramos, ahora(), repartidorId)
             return
         }
         val id = (estado.viajes.maxOfOrNull { it.id } ?: 0) + 1
@@ -755,7 +772,9 @@ class PrototipoViewModel(app: Application) : AndroidViewModel(app) {
         if (estado.fondo == null) add("Fondo de caja (en Gastos y fondo)")
         estado.insumosEnUso.filter { it.existenciaFinalG == null }
             .forEach { add("Conteo final de ${it.nombre} (en Insumos)") }
-        if (estado.cargaG != null && estado.cierreRuta == null) add("Cierre de ruta del repartidor")
+        rutasSinCerrar(estado.viajes, estado.cierres.ifEmpty { listOfNotNull(estado.cierreRuta) }).forEach {
+            add(if (it.isEmpty()) "Cierre de ruta del repartidor" else "Cierre de ruta de ${estado.nombreRepartidor(it)}")
+        }
     }
 
     fun hacerCorte(sobranteInicialG: Long, sobranteFinalG: Long, mermaG: Long, contado: Long) {

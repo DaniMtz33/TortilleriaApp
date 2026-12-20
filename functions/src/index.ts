@@ -215,8 +215,13 @@ export const hacerCorte = onCall(async (pedido) => {
       tx.get(base.collection('routes').where('fecha', '==', fecha)),
     ]);
     if (previo.exists) throw new HttpsError('already-exists', 'El corte de hoy ya está hecho.');
-    if (!cargas.empty && rutas.empty) {
-      throw new HttpsError('failed-precondition', 'Falta el cierre de ruta del repartidor.');
+    // Cada repartidor que sacó carga cierra su ruta. Una carga sin nombre se cubre con cualquiera.
+    const sinCerrar = cargas.docs.some((c) => {
+      const quien = c.get('driverId') ?? c.get('confirmadaPor');
+      return quien ? !rutas.docs.some((r) => r.get('driverId') === quien) : rutas.empty;
+    });
+    if (sinCerrar) {
+      throw new HttpsError('failed-precondition', 'Falta el cierre de ruta de un repartidor.');
     }
     const suma = (docs: typeof cargas.docs, campo: string) => docs.reduce((total, x) => total + (x.get(campo) ?? 0), 0);
     const cargadoG = suma(cargas.docs, 'gramos');
