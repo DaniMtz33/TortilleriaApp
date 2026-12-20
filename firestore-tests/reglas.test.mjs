@@ -289,3 +289,8 @@ test('solo el dueño corrige el nombre de su personal', async () => {
   assert.equal(await cambiar(repartidor, `${N}/users/enc`, { nombre: 'Otro' }), NO);
   assert.equal(await cambiar(dueno, `${N}/users/enc`, { nombre: 'Nombre corregido' }), SI);
 });
+
+test('solo el dueño elimina a alguien de su lista', async () => {
+  assert.equal(await cambiar(repartidor, `${N}/users/enc`, { eliminado: true }), NO);
+  assert.equal(await cambiar(dueno, `${N}/users/enc`, { eliminado: true }), SI);
+});

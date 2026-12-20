@@ -36,7 +36,7 @@ service cloud.firestore {
         allow read: if esDueno() || (sesion() && id == uid());
         allow create, update: if esDueno()
           && datos().rol in ['encargado', 'repartidor', 'tienda']
-          && datos().keys().hasOnly(['nombre', 'telefono', 'rol', 'branchId', 'activo', 'dispositivos', 'tienda']);
+          && datos().keys().hasOnly(['nombre', 'telefono', 'rol', 'branchId', 'activo', 'dispositivos', 'tienda', 'eliminado']);
       }
 
       // El identificador de cada teléfono para avisarle con la app cerrada. Solo lo lee el servidor.

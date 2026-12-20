@@ -208,12 +208,23 @@ class Servidor private constructor(private val contexto: Context) {
     }
 
     suspend fun personal(negocio: String): List<Empleado> =
-        base.collection("businesses/$negocio/users").get().esperar().documents.map {
+        base.collection("businesses/$negocio/users").get().esperar().documents.filter {
+            it.getBoolean("eliminado") != true
+        }.map {
             Empleado(
                 it.id, it.getString("nombre").orEmpty(), it.getString("rol").orEmpty(), it.getBoolean("activo") == true,
                 it.getString("tienda")?.toIntOrNull(),
             )
         }.sortedBy { it.nombre }
+
+    /**
+     * Quita el acceso y saca a la persona de la lista. Su registro no se borra, porque de él
+     * cuelgan las entregas y los pagos que hizo.
+     */
+    suspend fun eliminar(negocio: String, uid: String, activo: Boolean) {
+        if (activo) darDeBaja(negocio, uid)
+        base.document("businesses/$negocio/users/$uid").update("eliminado", true).esperar()
+    }
 
     /** Las reglas solo se lo permiten al dueño; quien ya entró ve el cambio al volver a entrar. */
     suspend fun renombrar(negocio: String, uid: String, nombre: String) {

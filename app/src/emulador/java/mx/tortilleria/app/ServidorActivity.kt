@@ -534,14 +534,21 @@ private fun PersonalServidor(
                         gente = servidor.personal(negocio)
                     }
                 }
-                if (persona.activo) {
-                    BotonSalida("Dar de baja") {
-                        red.hacer {
-                            servidor.darDeBaja(negocio, persona.uid)
-                            recien = ""
-                            gente = servidor.personal(negocio)
+                var borrando by rememberSaveable(persona.uid) { mutableStateOf(false) }
+                if (!borrando) {
+                    BotonSalida("Eliminar") { borrando = true }
+                } else {
+                    Aviso("${persona.nombre} ya no podrá entrar y saldrá de esta lista.")
+                    BotonSecundario("Sí, eliminar") {
+                        if (!red.ocupado) {
+                            red.hacer {
+                                servidor.eliminar(negocio, persona.uid, persona.activo)
+                                recien = ""
+                                gente = servidor.personal(negocio)
+                            }
                         }
                     }
+                    BotonSecundario("No") { borrando = false }
                 }
             }
         }
