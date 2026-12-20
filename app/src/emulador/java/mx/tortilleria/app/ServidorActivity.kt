@@ -463,6 +463,7 @@ private fun PersonalServidor(
     var gente by remember { mutableStateOf(emptyList<Empleado>()) }
     // El código solo se conoce al crearlo: el servidor guarda nada más su huella.
     var recien by rememberSaveable { mutableStateOf("") }
+    var recienTienda by rememberSaveable { mutableStateOf<Int?>(null) }
     val red = pedido()
     val contexto = LocalContext.current
     LaunchedEffect(negocio, contexto) { red.hacer { gente = servidor.personal(negocio) } }
@@ -487,6 +488,7 @@ private fun PersonalServidor(
             BotonGrande("Crear código de invitación", activo = listo) {
                 red.hacer {
                     val codigo = servidor.invitar(negocio, nombre, rol, cliente.takeIf { rol == Rol.CLIENTE })
+                    recienTienda = null
                     recien = "${nombre.trim()}|$codigo"
                     nombre = ""
                     cliente = null
@@ -498,8 +500,15 @@ private fun PersonalServidor(
             EstadoVacio(R.drawable.ic_personal, "Todavía no has invitado a nadie.", "Crea un código y dáselo a la persona.", completo = false)
         }
         gente.forEach { persona ->
-            Tarjeta("${persona.nombre} · ${persona.rol.replaceFirstChar { it.uppercase() }}") {
+            val tipo = if (persona.rol == "tienda") "Cliente" else persona.rol.replaceFirstChar { it.uppercase() }
+            Tarjeta("${persona.nombre} · $tipo") {
+                clientes.firstOrNull { it.first == persona.tienda }?.let { Dato("De", it.second) }
                 Text(if (persona.activo) "Con acceso o invitado." else "Dado de baja.")
+                // Recién invitado desde su tienda: el código se enseña aquí mismo.
+                if (persona.tienda != null && persona.tienda == recienTienda && recien.isNotEmpty()) {
+                    Dato("Código (se usa una vez)", recien.substringAfter('|'))
+                    BotonCompartirCodigo(persona.nombre, recien.substringAfter('|'))
+                }
                 var editando by rememberSaveable(persona.uid) { mutableStateOf(false) }
                 if (editando) {
                     var nuevo by rememberSaveable(persona.uid) { mutableStateOf(persona.nombre) }
@@ -520,6 +529,7 @@ private fun PersonalServidor(
                 }
                 BotonSecundario("Nuevo código (cambió de teléfono o olvidó su PIN)") {
                     red.hacer {
+                        recienTienda = null
                         recien = "${persona.nombre}|${servidor.renovar(negocio, persona.uid)}"
                         gente = servidor.personal(negocio)
                     }
@@ -529,6 +539,22 @@ private fun PersonalServidor(
                         red.hacer {
                             servidor.darDeBaja(negocio, persona.uid)
                             recien = ""
+                            gente = servidor.personal(negocio)
+                        }
+                    }
+                }
+            }
+        }
+        // Las tiendas dadas de alta que todavía no tienen a nadie invitado.
+        clientes.filter { (id, _) -> gente.none { it.tienda == id } }.forEach { (id, nombre) ->
+            Tarjeta("$nombre · Cliente") {
+                Text("Sin acceso a la app.")
+                BotonSecundario("Crear código de invitación") {
+                    if (!red.ocupado) {
+                        red.hacer {
+                            val codigo = servidor.invitar(negocio, nombre, Rol.CLIENTE, id)
+                            recien = "$nombre|$codigo"
+                            recienTienda = id
                             gente = servidor.personal(negocio)
                         }
                     }

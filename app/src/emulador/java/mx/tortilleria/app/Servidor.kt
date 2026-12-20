@@ -29,7 +29,7 @@ private const val COMPUTADORA = "10.0.2.2"
 /** Una persona que ya entró alguna vez en este teléfono. Nada de esto es secreto. */
 data class Persona(val negocio: String, val uid: String, val nombre: String, val rol: Rol, val cliente: Int?)
 
-data class Empleado(val uid: String, val nombre: String, val rol: String, val activo: Boolean)
+data class Empleado(val uid: String, val nombre: String, val rol: String, val activo: Boolean, val tienda: Int? = null)
 
 /** Respuesta de las funciones de PIN. */
 sealed interface Respuesta {
@@ -209,7 +209,10 @@ class Servidor private constructor(private val contexto: Context) {
 
     suspend fun personal(negocio: String): List<Empleado> =
         base.collection("businesses/$negocio/users").get().esperar().documents.map {
-            Empleado(it.id, it.getString("nombre").orEmpty(), it.getString("rol").orEmpty(), it.getBoolean("activo") == true)
+            Empleado(
+                it.id, it.getString("nombre").orEmpty(), it.getString("rol").orEmpty(), it.getBoolean("activo") == true,
+                it.getString("tienda")?.toIntOrNull(),
+            )
         }.sortedBy { it.nombre }
 
     /** Las reglas solo se lo permiten al dueño; quien ya entró ve el cambio al volver a entrar. */
