@@ -70,7 +70,7 @@ service cloud.firestore {
       match /molinoEvents/{id} {
         allow read: if esDueno() || es(['encargado', 'repartidor']) || miTienda(resource.data.clienteId);
         allow create: if datos().userId == uid() && datos().tipo is string && datos().datos is map
-          && ((esDueno() && datos().tipo in ['altaCliente', 'precioCliente', 'precioHarinaCliente', 'precioHarina',
+          && ((esDueno() && datos().tipo in ['altaCliente', 'editarCliente', 'precioCliente', 'precioHarinaCliente', 'precioHarina',
                 'agregarHarina', 'precioMaiz', 'rendimiento', 'verificar', 'gasto'])
             || (es(['encargado']) && datos().tipo in ['maiz', 'harina', 'contarHarina', 'contarMaiz', 'confirmarCarga',
                 'rechazarCarga', 'corte', 'gasto', 'entrada', 'salida', 'continuar'])

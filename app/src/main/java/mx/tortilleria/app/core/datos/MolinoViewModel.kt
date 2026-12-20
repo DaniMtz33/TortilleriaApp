@@ -507,6 +507,9 @@ class MolinoViewModel(app: Application) : AndroidViewModel(app) {
         return id
     }
 
+    fun editarCliente(id: Int, nombre: String, telefono: String) =
+        emitir("editarCliente", mapOf("nombre" to nombre, "telefono" to telefono), id)
+
     fun cambiarPrecioHarina(clienteId: Int, tipoId: String, centavos: Long) {
         emitir("precioHarinaCliente", mapOf("harina" to tipoId, "precio" to centavos), clienteId)
     }

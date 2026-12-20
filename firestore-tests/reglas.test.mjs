@@ -276,3 +276,11 @@ test('el corte y la bitácora no se escriben desde el teléfono', async () => {
   }
   assert.equal(await cambiar(dueno, `${N}/cashCuts/c1`, { diferencia: 0 }), NO);
 });
+
+test('solo el dueño corrige los datos de una tortillería cliente y el nombre del negocio (RF-41)', async () => {
+  const evento = (uid) => ({ userId: uid, tipo: 'editarCliente', datos: { nombre: 'Otro nombre' } });
+  assert.equal(await crear(repartidor, `${N}/molinoEvents`, 'ed1', evento('rep')), NO);
+  assert.equal(await crear(dueno, `${N}/molinoEvents`, 'ed2', evento(dueno.uid)), SI);
+  assert.equal(await cambiar(repartidor, N, { nombre: 'Falsa' }), NO);
+  assert.equal(await cambiar(dueno, N, { nombre: 'La Esperanza' }), SI);
+});

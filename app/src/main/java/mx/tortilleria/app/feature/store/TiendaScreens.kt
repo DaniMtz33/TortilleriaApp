@@ -1,5 +1,6 @@
 package mx.tortilleria.app.feature.store
 
+import mx.tortilleria.app.core.ui.Opciones
 import mx.tortilleria.app.core.ui.BotonSalida
 import mx.tortilleria.app.core.ui.EstadoVacio
 import mx.tortilleria.app.core.ui.Seccion
@@ -133,8 +134,14 @@ private fun Historial(vm: PrototipoViewModel, id: Int, atras: () -> Unit) {
     val entregas = e.entregas.filter { it.tiendaId == id }
     val pagos = e.pagos.filter { it.tiendaId == id }
     Pantalla("Historial", atras) {
-        Tarjeta("Hoy") {
-            if (entregas.isEmpty() && pagos.isEmpty()) Text("Sin movimientos hoy.")
+        if (entregas.isEmpty() && pagos.isEmpty()) {
+            EstadoVacio(
+                R.drawable.ic_historial,
+                "Sin movimientos hoy",
+                "Tus entregas y pagos aparecerán aquí.",
+                completo = tienda.anteriores.isEmpty(),
+            )
+        } else Tarjeta("Hoy") {
             entregas.forEach {
                 Dato("Entrega ${it.hora} · ${kilos(it.gramos)}", pesos(it.importe))
                 if (it.devueltoG > 0) Dato("Devolución · ${kilos(it.devueltoG)}", "−" + pesos(it.importeDevuelto))
@@ -178,14 +185,7 @@ private fun Saldo(vm: PrototipoViewModel, id: Int, atras: () -> Unit) {
                 monto = it
                 enviado = false
             }
-            Row(
-                Modifier.horizontalScroll(rememberScrollState()),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                FormaPago.entries.forEach {
-                    FilterChip(selected = forma == it, onClick = { forma = it }, label = { Text(it.texto) })
-                }
-            }
+            Opciones(FormaPago.entries, forma, { it.texto }) { forma = it }
             if (forma != FormaPago.EFECTIVO) {
                 BotonSecundario(if (comprobante) "Comprobante adjunto ✓ (quitar)" else "Adjuntar comprobante (simulado)") {
                     comprobante = !comprobante
@@ -210,17 +210,19 @@ private fun NuevoPedido(vm: PrototipoViewModel, id: Int, atras: () -> Unit) {
     var dias by rememberSaveable { mutableStateOf(1) }
     val hoy = LocalDate.now(ZoneId.of("America/Mexico_City"))
     Pantalla("Nuevo pedido", atras) {
-        CampoNumero("Kilos", texto) { texto = it }
-        ElegirDia(hoy, hoy.plusDays(dias.toLong()).toString()) {
-            dias = ChronoUnit.DAYS.between(hoy, LocalDate.parse(it)).toInt()
-        }
-        CampoNumero("Hora (0 a 23, ejemplo 9)", hora) { hora = it }
-        val gramos = aGramos(texto)
-        val h = hora.toIntOrNull()?.takeIf { it in 0..23 }
-        BotonGrande("Enviar pedido", activo = gramos != null && gramos > 0 && h != null) {
-            vm.pedir(id, gramos!!, hoy.plusDays(dias.toLong()).toString(), "$h:00")
-            texto = ""
-            hora = ""
+        Tarjeta(null) {
+            CampoNumero("Kilos", texto) { texto = it }
+            ElegirDia(hoy, hoy.plusDays(dias.toLong()).toString()) {
+                dias = ChronoUnit.DAYS.between(hoy, LocalDate.parse(it)).toInt()
+            }
+            CampoNumero("Hora (0 a 23, ejemplo 9)", hora) { hora = it }
+            val gramos = aGramos(texto)
+            val h = hora.toIntOrNull()?.takeIf { it in 0..23 }
+            BotonGrande("Enviar pedido", activo = gramos != null && gramos > 0 && h != null) {
+                vm.pedir(id, gramos!!, hoy.plusDays(dias.toLong()).toString(), "$h:00")
+                texto = ""
+                hora = ""
+            }
         }
         val mios = vm.estado.pedidos.filter { it.tiendaId == id }
         if (mios.isNotEmpty()) {
@@ -274,20 +276,16 @@ private fun TarjetaPedido(vm: PrototipoViewModel, pedido: Pedido, titulo: String
 private fun ElegirDia(hoy: LocalDate, elegido: String, elegir: (String) -> Unit) {
     val formato = DateTimeFormatter.ofPattern("EEE d MMM", Locale("es", "MX"))
     Text("Día de entrega")
-    Row(
-        Modifier.horizontalScroll(rememberScrollState()),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-    ) {
-        (1..7).forEach {
-            val fecha = hoy.plusDays(it.toLong())
-            val etiqueta = if (it == 1) "Mañana" else fecha.format(formato)
-            FilterChip(
-                selected = fecha.toString() == elegido,
-                onClick = { elegir(fecha.toString()) },
-                label = { Text(etiqueta) },
-            )
-        }
-    }
+    // En varias filas: así ningún día queda cortado en la orilla.
+    Opciones(
+        (1..7).map { hoy.plusDays(it.toLong()).toString() },
+        elegido,
+        { dia ->
+            val fecha = LocalDate.parse(dia)
+            if (fecha == hoy.plusDays(1)) "Mañana" else fecha.format(formato)
+        },
+        elegir,
+    )
 }
 
 /** Los pedidos de hoy en adelante, para el dueño, el encargado y el repartidor. */

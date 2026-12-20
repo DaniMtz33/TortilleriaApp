@@ -620,6 +620,16 @@ class PrototipoViewModel(app: Application) : AndroidViewModel(app) {
         guardarInsumos()
     }
 
+    /** Corrige nombre o teléfono; el precio y lo demás se quedan igual. */
+    fun editarTienda(id: Int, nombre: String, telefono: String) {
+        val tienda = estado.tiendas.firstOrNull { it.id == id } ?: return
+        nube?.let { return it.altaTienda(id, nombre, telefono, tienda.precioCentavos) }
+        estado = estado.copy(
+            tiendas = estado.tiendas.map { if (it.id == id) it.copy(nombre = nombre, telefono = telefono) else it },
+        )
+        guardarInsumos()
+    }
+
     fun altaTienda(nombre: String, telefono: String, precio: Long): Int {
         nube?.let {
             val id = Random.nextInt(1, Int.MAX_VALUE)

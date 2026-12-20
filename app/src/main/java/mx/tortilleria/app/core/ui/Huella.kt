@@ -80,24 +80,28 @@ object Huella {
 
 /** Para ponerla o quitarla desde la pantalla de bienvenida. No sale si el teléfono no tiene. */
 @Composable
-fun BotonHuella() {
+fun BotonHuella(comoEntrada: Boolean = false) {
     val contexto = LocalContext.current
     if (!Huella.disponible(contexto)) return
     var activada by remember { mutableStateOf(Huella.activada(contexto)) }
     if (activada) {
-        BotonSecundario("Dejar de pedir mi huella", icono = IconoHuella) {
+        val alTocar = {
             Huella.pedir(contexto) {
                 Huella.activar(contexto, false)
                 activada = false
             }
         }
+        if (comoEntrada) BotonEntrada("Dejar de pedir mi huella", icono = IconoHuella, onClick = alTocar)
+        else BotonSecundario("Dejar de pedir mi huella", icono = IconoHuella, onClick = alTocar)
     } else {
-        BotonSecundario("Entrar con mi huella", icono = IconoHuella) {
+        val alTocar = {
             Huella.pedir(contexto) {
                 Huella.activar(contexto, true)
                 activada = true
             }
         }
+        if (comoEntrada) BotonEntrada("Entrar con mi huella", icono = IconoHuella, onClick = alTocar)
+        else BotonSecundario("Entrar con mi huella", icono = IconoHuella, onClick = alTocar)
     }
 }
 

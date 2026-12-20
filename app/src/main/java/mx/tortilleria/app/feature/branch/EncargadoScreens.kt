@@ -1,5 +1,11 @@
 package mx.tortilleria.app.feature.branch
 
+import mx.tortilleria.app.core.ui.Nota
+import mx.tortilleria.app.core.ui.CampoConBoton
+import mx.tortilleria.app.core.ui.Divisor
+import mx.tortilleria.app.core.ui.Tono
+import mx.tortilleria.app.core.ui.Pastilla
+import mx.tortilleria.app.core.ui.EntradaDeTurno
 import mx.tortilleria.app.core.ui.Seccion
 import mx.tortilleria.app.core.seguridad.Negocio
 import mx.tortilleria.app.core.qr.conQrDelLocal
@@ -41,10 +47,9 @@ fun MenuEncargado(vm: PrototipoViewModel, ir: (String) -> Unit, atras: () -> Uni
     val e = vm.estado
     Pantalla("Encargado", atras) {
         if (e.entradaEncargado == null) {
-            Text("Primero escanea el QR del local.")
-            BotonMenu(R.drawable.ic_escanear, "Escanear entrada") { conQr { vm.entradaEncargado() } }
+            EntradaDeTurno("Primero escanea el QR del local.") { conQr { vm.entradaEncargado() } }
         } else {
-            Dato("Entrada", e.entradaEncargado)
+            Pastilla("Entrada ${e.entradaEncargado}", Tono.BIEN)
             if (e.salidaEncargado != null) {
                 Dato("Salida", e.salidaEncargado)
                 TurnoTerminado { conQr { vm.continuarTurno(QuienGasta.ENCARGADO) } }
@@ -143,12 +148,12 @@ fun Insumos(vm: PrototipoViewModel, atras: () -> Unit) {
                 Dato("Sumaste hoy", kilos(insumo.entradasG))
                 Dato("Te sobró", insumo.existenciaFinalG?.let(::kilos) ?: "Falta")
                 insumo.existenciaFinalG?.let { Dato("Mañana empiezas con", kilos(it)) }
+                if (insumo.existenciaFinalG != null || e.corte == null) Divisor()
                 if (insumo.existenciaFinalG != null) {
                     CambioDeSobrante(vm, insumo)
                 } else if (e.corte == null) {
-                    CampoNumero("Cuánto llegó (kg)", entrada) { entrada = it }
                     val gEntrada = aGramos(entrada)
-                    BotonGrande("Sumar", activo = gEntrada != null && gEntrada > 0) {
+                    CampoConBoton("Cuánto llegó (kg)", entrada, { entrada = it }, "Sumar", gEntrada != null && gEntrada > 0) {
                         vm.entradaInsumo(insumo.id, gEntrada!!)
                         entrada = ""
                     }
@@ -156,7 +161,7 @@ fun Insumos(vm: PrototipoViewModel, atras: () -> Unit) {
                     val gConteo = aGramos(conteo)
                     val excede = gConteo != null && gConteo > insumo.existenciaInicialG + insumo.entradasG
                     if (excede) Aviso("Queda más de lo que había. Revisa las entradas.")
-                    Text("Revisa bien: solo se puede guardar una vez al día.")
+                    Nota("Revisa bien: solo se puede guardar una vez al día.")
                     BotonGrande("Guardar lo que sobró", activo = gConteo != null && !excede) {
                         vm.contarInsumo(insumo.id, gConteo!!)
                         conteo = ""
@@ -206,12 +211,14 @@ fun Carga(vm: PrototipoViewModel, atras: () -> Unit) {
     Pantalla("Carga a reparto", atras) {
         Cifra("Total que se llevó hoy", kilos(e.cargaG ?: 0))
         if (e.corte == null && e.cierreRuta == null) {
-            CampoNumero("Llevaré (kg)", texto) { texto = it }
-            val gramos = aGramos(texto)
-            Text("Se guarda con la hora. Para cambiarlo hay que pedir permiso al dueño.")
-            BotonGrande("Anotar carga", activo = gramos != null && gramos > 0) {
-                vm.cargar(gramos!!)
-                texto = ""
+            Tarjeta(null) {
+                CampoNumero("Llevaré (kg)", texto) { texto = it }
+                val gramos = aGramos(texto)
+                Nota("Se guarda con la hora. Para cambiarlo hay que pedir permiso al dueño.")
+                BotonGrande("Anotar carga", activo = gramos != null && gramos > 0) {
+                    vm.cargar(gramos!!)
+                    texto = ""
+                }
             }
         } else {
             Text("La ruta o el corte ya se cerraron.")
@@ -265,13 +272,14 @@ fun Gastos(vm: PrototipoViewModel, atras: () -> Unit) {
     var fondo by rememberSaveable { mutableStateOf("") }
     val e = vm.estado
     Pantalla("Gastos y fondo", atras) {
-        Dato("Fondo de caja", e.fondo?.let(::pesos) ?: "Falta")
-        if (e.corte == null) {
-            CampoNumero("Fondo inicial ($)", fondo) { fondo = it }
-            val cFondo = aCentavos(fondo)
-            BotonGrande("Guardar fondo", activo = cFondo != null) {
-                vm.fijarFondo(cFondo!!)
-                fondo = ""
+        Tarjeta(null) {
+            Dato("Fondo de caja", e.fondo?.let(::pesos) ?: "Falta")
+            if (e.corte == null) {
+                val cFondo = aCentavos(fondo)
+                CampoConBoton("Fondo inicial ($)", fondo, { fondo = it }, "Guardar fondo", cFondo != null) {
+                    vm.fijarFondo(cFondo!!)
+                    fondo = ""
+                }
             }
         }
         Cifra("Salió de la caja hoy", pesos(e.gastosTotal))

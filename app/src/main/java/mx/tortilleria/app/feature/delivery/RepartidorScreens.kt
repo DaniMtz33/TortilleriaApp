@@ -1,5 +1,9 @@
 package mx.tortilleria.app.feature.delivery
 
+import mx.tortilleria.app.core.ui.AvisoSuave
+import mx.tortilleria.app.core.ui.Tono
+import mx.tortilleria.app.core.ui.Pastilla
+import mx.tortilleria.app.core.ui.EntradaDeTurno
 import mx.tortilleria.app.core.ui.Opciones
 import mx.tortilleria.app.core.ui.EstadoVacio
 import mx.tortilleria.app.core.ui.Seccion
@@ -52,17 +56,16 @@ fun MenuRepartidor(vm: PrototipoViewModel, ir: (String) -> Unit, atras: () -> Un
     val e = vm.estado
     Pantalla("Repartidor", atras) {
         if (e.entradaRepartidor == null) {
-            Text("Primero escanea el QR del local.")
-            BotonMenu(R.drawable.ic_escanear, "Escanear entrada") { conQr { vm.entradaRepartidor() } }
+            EntradaDeTurno("Primero escanea el QR del local.") { conQr { vm.entradaRepartidor() } }
         } else {
-            Dato("Entrada", e.entradaRepartidor)
+            Pastilla("Entrada ${e.entradaRepartidor}", Tono.BIEN)
             if (e.salidaRepartidor != null) {
                 Dato("Salida", e.salidaRepartidor)
                 TurnoTerminado { conQr { vm.continuarTurno(QuienGasta.REPARTIDOR) } }
                 return@Pantalla
             }
             BotonMenu(R.drawable.ic_escanear, "Escanear salida") { conQr { vm.salidaRepartidor() } }
-            if (!e.cargaConfirmada) Text("Te falta confirmar carga en Mi carga.")
+            if (!e.cargaConfirmada) AvisoSuave("Te falta confirmar carga en Mi carga.")
             Seccion("Tu ruta") {
                 BotonMenu(R.drawable.ic_carga, "Mi carga") { ir("miCarga") }
                 BotonMenu(R.drawable.ic_pedidos, "Pedidos (${e.pedidos.count { !it.cancelado }})") { ir("pedidos") }

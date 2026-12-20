@@ -89,6 +89,7 @@ object MolinoEventos {
             "altaCliente" -> if (e.clientes.any { it.id == cliente }) e else e.copy(
                 clientes = e.clientes + ClienteMolino(cliente, texto("nombre"), texto("telefono"), n("precio")),
             )
+            "editarCliente" -> conCliente(cliente) { it.copy(nombre = texto("nombre"), telefono = texto("telefono")) }
             "precioCliente" -> conCliente(cliente) { it.copy(precioBultoCentavos = n("precio")) }
             "precioHarinaCliente" ->
                 conCliente(cliente) { it.copy(preciosHarina = it.preciosHarina + (texto("harina") to n("precio"))) }

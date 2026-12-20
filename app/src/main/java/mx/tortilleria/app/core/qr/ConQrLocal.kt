@@ -1,5 +1,6 @@
 package mx.tortilleria.app.core.qr
 
+import mx.tortilleria.app.core.ui.AvisoCentrado
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -24,7 +25,7 @@ fun conQrDelLocal(negocio: String, local: Calcomanias): (() -> Unit) -> Unit {
             Pantalla("Escanear el local", { pendiente = null }) {
                 var ajeno by remember { mutableStateOf(false) }
                 if (local.fichas.isEmpty()) {
-                    Aviso("El dueño todavía no genera el QR del local.")
+                    AvisoCentrado("El dueño todavía no genera el QR del local.") { pendiente = null }
                 } else {
                     Text("Apunta la cámara al QR que está en el local.")
                     LectorQr { leido ->

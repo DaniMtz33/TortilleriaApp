@@ -48,7 +48,10 @@ fun FormularioGasto(
     var foto by rememberSaveable { mutableStateOf("") }
 
     Text("¿En qué se gastó?", style = MaterialTheme.typography.titleMedium)
-    (categorias - setOf(CategoriaGasto.MAIZ, CategoriaGasto.HARINA)).chunked(3).forEach { fila ->
+    val visibles = categorias - setOf(CategoriaGasto.MAIZ, CategoriaGasto.HARINA)
+    // Con cuatro opciones van en cuadro de 2×2, para que no quede una sola abajo.
+    val porFila = if (visibles.size == 4) 2 else 3
+    visibles.chunked(porFila).forEach { fila ->
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             fila.forEach { categoria ->
                 val marcada = categoria == elegida
@@ -82,7 +85,7 @@ fun FormularioGasto(
                     }
                 }
             }
-            repeat(3 - fila.size) { Spacer(Modifier.weight(1f)) }
+            repeat(porFila - fila.size) { Spacer(Modifier.weight(1f)) }
         }
     }
     CampoNumero("Importe ($)", monto) { monto = it }

@@ -48,7 +48,7 @@ import mx.tortilleria.app.R
  * y las formas de entrar abajo, al alcance del pulgar.
  */
 @Composable
-fun PantallaBienvenida(detalle: String, opciones: @Composable ColumnScope.() -> Unit) {
+fun PantallaBienvenida(detalle: String, titulo: String = "Tlaxcalli", opciones: @Composable ColumnScope.() -> Unit) {
     val colores = MaterialTheme.colorScheme
     val barra = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
     val abajo = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
@@ -85,9 +85,12 @@ fun PantallaBienvenida(detalle: String, opciones: @Composable ColumnScope.() -> 
                     Image(painterResource(R.drawable.emblema), "Tlaxcalli", Modifier.padding(10.dp).size(196.dp))
                 }
                 Text(
-                    "Tlaxcalli",
+                    titulo,
                     Modifier.padding(top = 28.dp),
-                    fontSize = 40.sp,
+                    // Un saludo con nombre largo necesita letra un poco menor.
+                    fontSize = if (titulo.length > 12) 30.sp else 40.sp,
+                    lineHeight = if (titulo.length > 12) 36.sp else 46.sp,
+                    textAlign = TextAlign.Center,
                     fontWeight = FontWeight.Bold,
                     color = colores.onBackground,
                 )

@@ -1,5 +1,9 @@
 package mx.tortilleria.app.feature.auth
 
+import mx.tortilleria.app.core.datos.NombreNegocio
+import mx.tortilleria.app.core.ui.dibujoDeRol
+import mx.tortilleria.app.core.ui.BotonEntrada
+import mx.tortilleria.app.core.ui.PantallaBienvenida
 import mx.tortilleria.app.core.ui.coloresDeCampo
 import mx.tortilleria.app.core.ui.FormaDeCampo
 import mx.tortilleria.app.core.ui.BotonSalida
@@ -81,25 +85,26 @@ fun Inicio(
     val contexto = LocalContext.current
     var confirmarBorrado by rememberSaveable { mutableStateOf(false) }
     val cuenta = acceso.sesion
-    Pantalla("Tlaxcalli") {
-        if (cuenta == null) {
+    if (cuenta == null) {
+        Pantalla("Tlaxcalli") {
             Portada("Tlaxcalli", "Entra con tu cuenta.")
             BotonMenu(R.drawable.ic_tortilleria, "Tortillería") { ir("entrar/${Negocio.TORTILLERIA.name}") }
             BotonMenu(R.drawable.ic_molino, "Molino de masa") { ir("entrar/${Negocio.MOLINO.name}") }
             BotonSecundario("Tengo un código de invitación") { ir("codigo") }
-        } else {
-            Portada("Hola, ${cuenta.nombre}", "${cuenta.rol.texto} · ${cuenta.negocio.texto}")
-            BotonGrande("Entrar a mi pantalla") { abrirMiPantalla(cuenta) }
-            BotonHuella()
+        }
+    } else {
+        PantallaBienvenida(NombreNegocio.paraMostrar(contexto, cuenta.negocio), "Hola, ${cuenta.nombre}") {
+            BotonEntrada("Entrar a mi pantalla", principal = true, dibujo = dibujoDeRol(cuenta.rol)) { abrirMiPantalla(cuenta) }
+            BotonHuella(comoEntrada = true)
             if (cuenta.rol == Rol.DUENO) {
                 val molino = cuenta.negocio == Negocio.TORTILLERIA
                 val otro = if (molino) Negocio.MOLINO else Negocio.TORTILLERIA
                 val cual = if (molino) "molino de masa" else "tortillería"
                 val dibujo = if (molino) R.drawable.ic_molino else R.drawable.ic_tortilleria
                 if (acceso.cuentas.otroDe(cuenta) != null) {
-                    BotonSecundario("Ir a mi $cual", dibujo) { acceso.irAOtroNegocio()?.let(abrirMiPantalla) }
+                    BotonEntrada("Ir a mi $cual", dibujo = dibujo) { acceso.irAOtroNegocio()?.let(abrirMiPantalla) }
                 } else if (acceso.cuentas.duenoDe(otro) == null) {
-                    BotonSecundario("También tengo ${if (molino) "un molino de masa" else "una tortillería"}", dibujo) {
+                    BotonEntrada("También tengo ${if (molino) "un molino de masa" else "una tortillería"}", dibujo = dibujo) {
                         acceso.irAOtroNegocio()?.let(abrirMiPantalla)
                     }
                 }

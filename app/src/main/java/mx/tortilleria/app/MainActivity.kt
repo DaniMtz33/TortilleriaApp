@@ -1,5 +1,8 @@
 package mx.tortilleria.app
 
+import mx.tortilleria.app.core.seguridad.fichaQr
+import mx.tortilleria.app.core.calculo.textoQr
+import mx.tortilleria.app.core.datos.NombreNegocio
 import mx.tortilleria.app.core.ui.ConHuella
 import android.graphics.Color
 import android.os.Bundle
@@ -87,6 +90,9 @@ open class MainActivity : ComponentActivity() {
         ViewModelProvider(this)[AccesoViewModel::class.java].cerrarSesion()
     }
 
+    /** Sin servidor se queda en el teléfono. */
+    open fun guardarNombreNegocio(negocio: Negocio, nombre: String) = NombreNegocio.guardar(this, negocio, nombre)
+
     override fun onResume() {
         super.onResume()
         ViewModelProvider(this)[PrototipoViewModel::class.java].revisarFecha()
@@ -149,8 +155,8 @@ private fun App(actividad: MainActivity) {
 
     fun puntosQr(negocio: Negocio): List<PuntoQr> =
         listOf(PuntoQr("Entrada y salida del local", "local")) + when (negocio) {
-            Negocio.TORTILLERIA -> vm.estado.tiendas.map { PuntoQr(it.nombre, "tienda", it.id) }
-            Negocio.MOLINO -> molino.estado.clientes.map { PuntoQr(it.nombre, "tortilleria", it.id) }
+            Negocio.TORTILLERIA -> vm.estado.tiendas.map { PuntoQr(it.nombre, "tienda", it.id, it.telefono) }
+            Negocio.MOLINO -> molino.estado.clientes.map { PuntoQr(it.nombre, "tortilleria", it.id, it.telefono) }
         }
 
     NavHost(nav, startDestination = "inicio") {
@@ -182,7 +188,27 @@ private fun App(actividad: MainActivity) {
         composable("qr/{negocio}") {
             val negocio = negocioDe(it.arguments?.getString("negocio"))
             if (acceso.sesion?.rol != Rol.DUENO || acceso.sesion?.negocio != negocio) return@composable
-            ListaQr(puntosQr(negocio), { p -> ir("verQr/${negocio.name}/${p.tipo}/${p.id}") }, atras)
+            fun calcomaniasDe(p: PuntoQr) = when {
+                negocio == Negocio.MOLINO -> if (p.tipo == "local") molino.calcomaniaLocal else molino.calcomanias
+                else -> if (p.tipo == "local") vm.calcomaniaLocal else vm.calcomanias
+            }
+            ListaQr(
+                negocio,
+                puntosQr(negocio),
+                textoDe = { p ->
+                    val c = calcomaniasDe(p)
+                    if (c.enServidor) c.fichas[p.id]?.let { ficha -> textoQr(negocio.name, p.tipo, p.id, ficha) }
+                    else acceso.textoQr(negocio, p.tipo, p.id)
+                },
+                // Antes de que conteste el servidor no se crea ninguna, para no anular una ya impresa.
+                preparar = { p ->
+                    val c = calcomaniasDe(p)
+                    if (c.alDia && c.fichas[p.id] == null) c.guardar?.invoke(p.id, fichaQr())
+                },
+                guardarNombre = { actividad.guardarNombreNegocio(negocio, it) },
+                abrir = { p -> ir("verQr/${negocio.name}/${p.tipo}/${p.id}") },
+                atras = atras,
+            )
         }
         composable("verQr/{negocio}/{tipo}/{id}", listOf(navArgument("id") { type = NavType.IntType })) {
             val negocio = negocioDe(it.arguments?.getString("negocio"))
@@ -196,7 +222,14 @@ private fun App(actividad: MainActivity) {
             } else {
                 if (esLocal) vm.calcomaniaLocal else vm.calcomanias
             }
-            VerQr(acceso, negocio, punto, calcomanias, atras)
+            VerQr(
+                acceso, negocio, punto, calcomanias,
+                editar = { nombre, telefono ->
+                    if (negocio == Negocio.MOLINO) molino.editarCliente(id, nombre, telefono)
+                    else vm.editarTienda(id, nombre, telefono)
+                },
+                atras = atras,
+            )
         }
 
         rutasMolino(molino, ir, atras) { nav.popBackStack(it, inclusive = false) }

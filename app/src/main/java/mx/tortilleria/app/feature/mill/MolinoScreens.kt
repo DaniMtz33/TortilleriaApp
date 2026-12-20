@@ -1,5 +1,10 @@
 package mx.tortilleria.app.feature.mill
 
+import mx.tortilleria.app.core.ui.CampoConBoton
+import mx.tortilleria.app.core.ui.Nota
+import mx.tortilleria.app.core.ui.Tono
+import mx.tortilleria.app.core.ui.Pastilla
+import mx.tortilleria.app.core.ui.EntradaDeTurno
 import mx.tortilleria.app.core.ui.Divisor
 import mx.tortilleria.app.core.ui.Opciones
 import mx.tortilleria.app.core.ui.Seccion
@@ -95,11 +100,10 @@ private fun Encargado(vm: MolinoViewModel, ir: (String) -> Unit, atras: () -> Un
     val e = vm.estado
     Pantalla("Encargado del molino", atras) {
         if (e.entradaEncargado == null) {
-            Text("Primero escanea el QR del molino.")
-            BotonMenu(R.drawable.ic_escanear, "Escanear entrada") { conQr { vm.escanearEntrada(QuienGasta.ENCARGADO) } }
+            EntradaDeTurno("Primero escanea el QR del molino.") { conQr { vm.escanearEntrada(QuienGasta.ENCARGADO) } }
             return@Pantalla
         }
-        Dato("Entrada", e.entradaEncargado)
+        Pastilla("Entrada ${e.entradaEncargado}", Tono.BIEN)
         if (e.salidaEncargado != null) {
             Dato("Salida", e.salidaEncargado)
             TurnoTerminado { conQr { vm.continuarTurno(QuienGasta.ENCARGADO) } }
@@ -183,9 +187,8 @@ private fun Maiz(vm: MolinoViewModel, atras: () -> Unit) {
             Dato("Sumaste hoy", bultos(maiz.entradasG))
             Dato("Te sobró", maiz.existenciaFinalG?.let { bultos(it) } ?: "Falta")
             if (maiz.existenciaFinalG != null) return@Tarjeta
-            CampoNumero("Cuántos bultos llegaron", llego) { llego = it }
             val gLlego = bultosAGramos(llego)
-            BotonSecundario("Sumar") {
+            CampoConBoton("Cuántos bultos llegaron", llego, { llego = it }, "Sumar", true) {
                 if (gLlego != null && gLlego > 0) {
                     vm.sumarMaiz(gLlego)
                     llego = ""
@@ -195,7 +198,7 @@ private fun Maiz(vm: MolinoViewModel, atras: () -> Unit) {
             val gSobro = bultosAGramos(sobro)
             val hay = maiz.existenciaInicialG + maiz.entradasG
             if (gSobro != null && gSobro > hay) Aviso("No puede sobrar más de lo que había.")
-            Text("Revisa bien: solo se puede guardar una vez al día.")
+            Nota("Revisa bien: solo se puede guardar una vez al día.")
             BotonGrande("Guardar lo que sobró", activo = gSobro != null && gSobro <= hay) {
                 vm.contarMaiz(gSobro!!)
             }
@@ -227,9 +230,8 @@ private fun Harina(vm: MolinoViewModel, atras: () -> Unit) {
                 Dato("Precio del bulto (lo pone el dueño)", pesos(tipo.ventaCentavos))
                 Dato("Llegó hoy", "$llegoHoy bultos")
                 Dato("Salió a reparto", "${e.harinaCargada[tipo.id] ?: 0} bultos")
-                CampoNumero("Cuántos bultos llegaron", llego) { llego = it }
                 val cuantos = llego.trim().toLongOrNull()?.takeIf { it in 1..100_000 }
-                BotonSecundario("Sumar") {
+                CampoConBoton("Cuántos bultos llegaron", llego, { llego = it }, "Sumar", true) {
                     if (cuantos != null) {
                         vm.sumarHarina(mapOf(tipo.id to cuantos))
                         llego = ""
@@ -247,7 +249,7 @@ private fun Harina(vm: MolinoViewModel, atras: () -> Unit) {
                 CampoNumero("Cuántos bultos te sobraron", sobro) { sobro = it }
                 val restante = sobro.trim().toLongOrNull()?.takeIf { it >= 0 }
                 if (restante != null && restante > tipo.enBodega) Aviso("No puede sobrar más de lo que había.")
-                Text("Revisa bien: solo se puede guardar una vez al día.")
+                Nota("Revisa bien: solo se puede guardar una vez al día.")
                 BotonGrande("Guardar lo que sobró", activo = restante != null && restante <= tipo.enBodega) {
                     vm.contarHarina(tipo.id, restante!!)
                     sobro = ""
@@ -281,11 +283,10 @@ private fun Repartidor(vm: MolinoViewModel, ir: (String) -> Unit, atras: () -> U
     val e = vm.estado
     Pantalla("Repartidor de masa", atras) {
         if (e.entradaRepartidor == null) {
-            Text("Primero escanea el QR del molino.")
-            BotonMenu(R.drawable.ic_escanear, "Escanear entrada") { conQr { vm.escanearEntrada(QuienGasta.REPARTIDOR) } }
+            EntradaDeTurno("Primero escanea el QR del molino.") { conQr { vm.escanearEntrada(QuienGasta.REPARTIDOR) } }
             return@Pantalla
         }
-        Dato("Entrada", e.entradaRepartidor)
+        Pastilla("Entrada ${e.entradaRepartidor}", Tono.BIEN)
         if (e.salidaRepartidor != null) {
             Dato("Salida", e.salidaRepartidor)
             TurnoTerminado { conQr { vm.continuarTurno(QuienGasta.REPARTIDOR) } }

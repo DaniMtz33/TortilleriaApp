@@ -1,5 +1,10 @@
 package mx.tortilleria.app.core.ui
 
+import mx.tortilleria.app.core.seguridad.Rol
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.border
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.graphics.vector.path
 import androidx.compose.ui.graphics.vector.PathBuilder
@@ -90,6 +95,15 @@ fun aCentavos(texto: String) = aEntero(texto, 2)
 private val Redondeado = RoundedCornerShape(16.dp)
 val FormaDeCampo = RoundedCornerShape(14.dp)
 
+/** El dibujo que representa a cada rol. */
+@DrawableRes
+fun dibujoDeRol(rol: Rol): Int = when (rol) {
+    Rol.DUENO -> R.drawable.ic_dueno
+    Rol.CLIENTE -> R.drawable.ic_tienda
+    Rol.REPARTIDOR -> R.drawable.ic_carga
+    else -> R.drawable.ic_persona
+}
+
 /** Color de los botones con los que se cobra. */
 val colorDeCobro: Color @Composable get() = MaterialTheme.colorScheme.tertiary
 
@@ -121,6 +135,34 @@ private val FlechaAtras = trazo("atras", relleno = true) {
     moveTo(20f, 11f); horizontalLineTo(7.83f); lineToRelative(5.59f, -5.59f); lineTo(12f, 4f)
     lineToRelative(-8f, 8f); lineToRelative(8f, 8f); lineToRelative(1.41f, -1.41f); lineTo(7.83f, 13f)
     horizontalLineTo(20f); close()
+}
+
+private val IconoQr = trazo("qr", relleno = false) {
+    for ((x, y) in listOf(4f to 4f, 14f to 4f, 4f to 14f)) {
+        moveTo(x, y); horizontalLineToRelative(6f); verticalLineToRelative(6f); horizontalLineToRelative(-6f); close()
+    }
+    moveTo(14f, 14f); horizontalLineToRelative(2.5f); verticalLineToRelative(2.5f)
+    moveTo(20f, 14f); verticalLineToRelative(1f)
+    moveTo(14f, 20f); horizontalLineToRelative(1f)
+    moveTo(19f, 18f); verticalLineToRelative(2f); horizontalLineToRelative(1f)
+}
+
+private val IconoAlerta = trazo("alerta", relleno = false) {
+    moveTo(12f, 4f); lineTo(21f, 19.5f); horizontalLineTo(3f); close()
+    moveTo(12f, 10f); verticalLineToRelative(4f)
+    moveTo(12f, 16.8f); verticalLineToRelative(0.2f)
+}
+
+private val IconoInfo = trazo("info", relleno = false) {
+    moveTo(12f, 3f); curveTo(0f, 3f, 0f, 21f, 12f, 21f); curveTo(24f, 21f, 24f, 3f, 12f, 3f)
+    moveTo(12f, 11f); verticalLineToRelative(5f)
+    moveTo(12f, 7.8f); verticalLineToRelative(0.2f)
+}
+
+val IconoCompartir = trazo("compartir", relleno = false) {
+    moveTo(12f, 15f); verticalLineTo(4f)
+    moveTo(8f, 8f); lineTo(12f, 4f); lineTo(16f, 8f)
+    moveTo(8f, 11f); horizontalLineTo(5f); verticalLineTo(20f); horizontalLineTo(19f); verticalLineTo(11f); horizontalLineTo(16f)
 }
 
 val IconoLlave = trazo("llave", relleno = false) {
@@ -158,16 +200,83 @@ fun Pantalla(titulo: String, atras: (() -> Unit)? = null, contenido: @Composable
             )
         },
     ) { margen ->
+        BoxWithConstraints(Modifier.fillMaxSize().padding(margen).imePadding()) {
+            // Lo que se ve sin deslizar, para quien quiera centrarse en la pantalla.
+            CompositionLocalProvider(AltoVisible provides maxHeight - 32.dp) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .verticalScroll(rememberScrollState())
+                        .padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                    content = contenido,
+                )
+            }
+        }
+    }
+}
+
+private val AltoVisible = compositionLocalOf { 0.dp }
+
+/** Un dibujo dentro de un círculo suave, al centro de una pantalla sin nada más. */
+@Composable
+private fun Insignia(fondo: Color, contenido: @Composable () -> Unit) =
+    Box(Modifier.size(148.dp).background(fondo, CircleShape), contentAlignment = Alignment.Center) { contenido() }
+
+/** Antes de empezar el turno (RF-04): lo único que se puede hacer es escanear la entrada. */
+@Composable
+fun EntradaDeTurno(detalle: String, escanear: () -> Unit) {
+    Column(
+        Modifier.fillMaxWidth().heightIn(min = AltoVisible.current),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        // El saludo al centro y el botón abajo, al alcance del pulgar.
+        verticalArrangement = Arrangement.SpaceBetween,
+    ) {
+        Spacer(Modifier.height(1.dp))
         Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(margen)
-                .imePadding()
-                .verticalScroll(rememberScrollState())
-                .padding(16.dp),
+            Modifier.padding(24.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(12.dp),
-            content = contenido,
-        )
+        ) {
+            Insignia(MaterialTheme.colorScheme.primaryContainer) {
+                Image(painterResource(R.drawable.ic_escanear), null, Modifier.size(88.dp))
+            }
+            Text(
+                "Registra tu entrada",
+                style = MaterialTheme.typography.headlineSmall,
+                fontWeight = FontWeight.Bold,
+                textAlign = TextAlign.Center,
+            )
+            Text(
+                detalle,
+                style = MaterialTheme.typography.bodyLarge,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                textAlign = TextAlign.Center,
+            )
+        }
+        Button(
+            onClick = escanear,
+            shape = FormaDeCampo,
+            elevation = ButtonDefaults.buttonElevation(defaultElevation = 2.dp),
+            modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp),
+        ) {
+            Icon(IconoQr, null, Modifier.padding(end = 10.dp).size(22.dp))
+            Text("Escanear entrada", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+        }
+    }
+}
+
+/** Algo falta y aquí no se puede resolver: se explica al centro y se ofrece regresar. */
+@Composable
+fun AvisoCentrado(texto: String, regresar: () -> Unit) {
+    Column(
+        Modifier.fillMaxWidth().heightIn(min = AltoVisible.current).padding(24.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(16.dp, Alignment.CenterVertically),
+    ) {
+        Insignia(Color(0xFFFEF3C7)) { Icon(IconoAlerta, null, Modifier.size(72.dp), tint = Color(0xFF8A5A0B)) }
+        Text(texto, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center)
+        BotonSecundario("Regresar", onClick = regresar)
     }
 }
 
@@ -293,25 +402,56 @@ private fun Logo() = Surface(shape = CircleShape, color = MaterialTheme.colorSch
 @Composable
 fun Cifra(nombre: String, valor: String, alerta: Boolean = false) {
     val colores = MaterialTheme.colorScheme
-    Column(
+    val letra = if (alerta) colores.onErrorContainer else colores.onSecondaryContainer
+    Surface(
+        shape = Redondeado,
+        color = if (alerta) colores.errorContainer else colores.secondaryContainer,
+        shadowElevation = 2.dp,
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Column(Modifier.padding(16.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+            Text(nombre, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Medium, color = letra)
+            Text(valor, style = MaterialTheme.typography.displaySmall, fontWeight = FontWeight.Bold, color = letra, textAlign = TextAlign.Center)
+        }
+    }
+}
+
+/** Algo que conviene saber antes de tocar un botón, sin alarmar. */
+@Composable
+fun Nota(texto: String) {
+    val color = MaterialTheme.colorScheme.onSurfaceVariant
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+        Icon(IconoInfo, null, Modifier.size(18.dp), tint = color)
+        Text(texto, style = MaterialTheme.typography.bodyMedium, color = color)
+    }
+}
+
+/** Algo que falta hacer; no es un error, así que va en ámbar. */
+@Composable
+fun AvisoSuave(texto: String) {
+    val letra = Color(0xFF6E4A0B)
+    Row(
         Modifier
             .fillMaxWidth()
-            .background(if (alerta) colores.errorContainer else colores.secondaryContainer, Redondeado)
-            .padding(16.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
+            .background(Color(0xFFFEF3C7), Redondeado)
+            .border(1.dp, letra.copy(alpha = 0.2f), Redondeado)
+            .padding(14.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        Text(nombre, color = if (alerta) colores.onErrorContainer else colores.onSecondaryContainer)
-        Text(
-            valor,
-            style = MaterialTheme.typography.displaySmall,
-            fontWeight = FontWeight.Bold,
-            color = if (alerta) colores.onErrorContainer else colores.onSecondaryContainer,
-        )
+        Icon(IconoInfo, null, Modifier.size(22.dp), tint = letra)
+        Text(texto, color = letra, fontWeight = FontWeight.Medium)
     }
 }
 
 @Composable
-fun BotonGrande(texto: String, activo: Boolean = true, color: Color? = null, onClick: () -> Unit) {
+fun BotonGrande(
+    texto: String,
+    activo: Boolean = true,
+    color: Color? = null,
+    icono: ImageVector? = null,
+    onClick: () -> Unit,
+) {
     val colores = MaterialTheme.colorScheme
     val sobreColor = if ((color?.luminance() ?: 0f) > 0.4f) colores.onTertiary else Color.White
     Button(
@@ -328,6 +468,7 @@ fun BotonGrande(texto: String, activo: Boolean = true, color: Color? = null, onC
         shape = Redondeado,
         modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp),
     ) {
+        icono?.let { Icon(it, null, Modifier.padding(end = 10.dp).size(22.dp)) }
         Text(texto, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center)
     }
 }
@@ -490,7 +631,7 @@ private fun tonoDe(valor: String): Tono? = when {
 }
 
 @Composable
-fun Tarjeta(titulo: String, contenido: @Composable ColumnScope.() -> Unit) {
+fun Tarjeta(titulo: String?, contenido: @Composable ColumnScope.() -> Unit) {
     Card(
         Modifier.fillMaxWidth(),
         shape = Redondeado,
@@ -499,12 +640,14 @@ fun Tarjeta(titulo: String, contenido: @Composable ColumnScope.() -> Unit) {
         border = bordeSutil(),
     ) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text(
-                titulo,
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.Bold,
-                color = MaterialTheme.colorScheme.primary,
-            )
+            titulo?.let {
+                Text(
+                    it,
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.primary,
+                )
+            }
             contenido()
         }
     }
@@ -531,13 +674,17 @@ fun InsumosOcupados(usos: List<Pair<String, Uso?>>) {
 
 @Composable
 fun Aviso(texto: String) {
-    Text(
-        "⚠️ $texto",
+    val letra = MaterialTheme.colorScheme.onErrorContainer
+    Row(
         Modifier
             .fillMaxWidth()
             .background(MaterialTheme.colorScheme.errorContainer, Redondeado)
-            .padding(12.dp),
-        color = MaterialTheme.colorScheme.onErrorContainer,
-        fontWeight = FontWeight.Bold,
-    )
+            .border(1.dp, letra.copy(alpha = 0.18f), Redondeado)
+            .padding(14.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Icon(IconoAlerta, "Aviso", Modifier.size(24.dp), tint = letra)
+        Text(texto, color = letra, fontWeight = FontWeight.SemiBold)
+    }
 }

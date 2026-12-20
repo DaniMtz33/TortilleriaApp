@@ -1,5 +1,7 @@
 package mx.tortilleria.app
 
+import com.google.firebase.firestore.ListenerRegistration
+import mx.tortilleria.app.core.datos.NombreNegocio
 import mx.tortilleria.app.core.calculo.Avisos
 import java.util.concurrent.TimeUnit
 import com.google.android.gms.tasks.Tasks
@@ -72,11 +74,15 @@ class Servidor private constructor(private val contexto: Context) {
     }
 
     private var enLinea: Escuchas? = null
+    private var escuchaNombre: ListenerRegistration? = null
 
     fun salir() {
         olvidarTelefono()
         enLinea?.cerrar()
         enLinea = null
+        escuchaNombre?.remove()
+        escuchaNombre = null
+        NombreNegocio.olvidar(contexto)
         auth.signOut()
         memoria.edit().remove("negocio").remove("nombre").remove("rol").remove("cliente").apply()
     }
@@ -96,6 +102,10 @@ class Servidor private constructor(private val contexto: Context) {
         datos.desconectar()
         molino.desconectar()
         val doc = base.document("businesses/$negocio")
+        escuchaNombre?.remove()
+        escuchaNombre = doc.addSnapshotListener { d, _ ->
+            if (d != null && d.exists()) recordarNombre(negocioDe(negocio), d.getString("nombre"))
+        }
         val alAvisar = { texto: String -> avisar(contexto, texto) }
         enLinea = if (negocioDe(negocio) == Negocio.MOLINO) {
             SincronizacionMolino(doc, uid, rol, cliente, molino, alFallar, alAvisar)
@@ -173,8 +183,28 @@ class Servidor private constructor(private val contexto: Context) {
         val uid = auth.currentUser!!.uid
         val prefijo = if (negocio == Negocio.MOLINO) "molino" else "tort"
         val id = "$prefijo-$uid"
-        base.document("businesses/$id").set(mapOf("ownerUid" to uid, "nombre" to negocio.texto)).esperar()
+        val doc = base.document("businesses/$id")
+        // Solo se crea la primera vez: volver a escribirlo borraría el nombre que puso el dueño.
+        // Las reglas niegan leer un negocio que todavía no existe.
+        val actual = try {
+            doc.get().esperar().takeIf { it.exists() }
+        } catch (e: FirebaseFirestoreException) {
+            if (e.code != FirebaseFirestoreException.Code.PERMISSION_DENIED) throw e
+            null
+        }
+        if (actual == null) doc.set(mapOf("ownerUid" to uid, "nombre" to negocio.texto)).esperar()
+        recordarNombre(negocio, actual?.getString("nombre"))
         return id
+    }
+
+    /** El nombre genérico con el que se crea cuenta como "sin nombre". */
+    private fun recordarNombre(negocio: Negocio, nombre: String?) =
+        NombreNegocio.guardar(contexto, negocio, nombre.orEmpty().takeUnless { it == negocio.texto }.orEmpty())
+
+    /** Sin esperar respuesta: sin señal se manda después. */
+    fun guardarNombreNegocio(id: String, negocio: Negocio, nombre: String) {
+        base.document("businesses/$id").update("nombre", nombre)
+        NombreNegocio.guardar(contexto, negocio, nombre)
     }
 
     suspend fun personal(negocio: String): List<Empleado> =

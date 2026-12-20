@@ -1,5 +1,18 @@
 package mx.tortilleria.app.feature.auth
 
+import mx.tortilleria.app.core.ui.IconoCompartir
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.graphics.Color
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.background
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.draw.shadow
+import mx.tortilleria.app.core.qr.compartirHoja
+import mx.tortilleria.app.core.ui.Nota
+import mx.tortilleria.app.core.ui.CampoNumero
+import mx.tortilleria.app.core.datos.NombreNegocio
+import mx.tortilleria.app.core.ui.BotonCompartirCodigo
 import mx.tortilleria.app.core.ui.EstadoVacio
 import mx.tortilleria.app.core.ui.Opciones
 import mx.tortilleria.app.core.ui.BotonSalida
@@ -65,6 +78,7 @@ fun Personal(acceso: AccesoViewModel, negocio: Negocio, clientes: List<Pair<Int,
                     !persona.activa -> Text("Dado de baja.")
                     persona.codigo != null -> {
                         Dato("Código (se usa una vez)", persona.codigo)
+                        BotonCompartirCodigo(persona.nombre, persona.codigo)
                     }
                     else -> Text("Activo.")
                 }
@@ -78,18 +92,59 @@ fun Personal(acceso: AccesoViewModel, negocio: Negocio, clientes: List<Pair<Int,
 }
 
 /** Un QR que se puede generar: [tipo] y [id] dicen de qué es. */
-data class PuntoQr(val titulo: String, val tipo: String, val id: Int = 0)
+data class PuntoQr(val titulo: String, val tipo: String, val id: Int = 0, val telefono: String = "") {
+    /** Lo que dice arriba de la estampa. */
+    val enEstampa get() = if (tipo == "local") "Entrada y salida" else titulo
+}
 
 @Composable
-fun ListaQr(puntos: List<PuntoQr>, abrir: (PuntoQr) -> Unit, atras: () -> Unit) {
+fun ListaQr(
+    negocio: Negocio,
+    puntos: List<PuntoQr>,
+    textoDe: (PuntoQr) -> String?,
+    preparar: (PuntoQr) -> Unit,
+    guardarNombre: (String) -> Unit,
+    abrir: (PuntoQr) -> Unit,
+    atras: () -> Unit,
+) {
+    val contexto = LocalContext.current
+    val actual = NombreNegocio.de(contexto, negocio).orEmpty()
+    var nombre by rememberSaveable(actual) { mutableStateOf(actual) }
+    var preparando by rememberSaveable { mutableStateOf(false) }
     Pantalla("Códigos QR", atras) {
+        Tarjeta("Nombre en las estampas") {
+            CampoTexto(if (negocio == Negocio.MOLINO) "Nombre de tu molino" else "Nombre de tu tortillería", nombre) {
+                nombre = it
+            }
+            BotonGrande("Guardar nombre", activo = nombre.isNotBlank() && nombre.trim() != actual) {
+                guardarNombre(nombre.trim())
+            }
+        }
+        BotonGrande("Hoja para imprimir (PDF)") {
+            val textos = puntos.map { it to textoDe(it) }
+            preparando = textos.any { it.second == null }
+            if (preparando) {
+                textos.filter { it.second == null }.forEach { preparar(it.first) }
+            } else {
+                val abajo = NombreNegocio.paraMostrar(contexto, negocio)
+                compartirHoja(contexto, textos.map { imagenQr(contexto, it.second!!, it.first.enEstampa, abajo) })
+            }
+        }
+        if (preparando) Nota("Preparando los códigos. Vuelve a tocar en un momento.")
         Text("Toca uno para verlo, imprimirlo o cambiarlo.")
         puntos.forEach { punto -> BotonMenu(R.drawable.ic_qr, punto.titulo) { abrir(punto) } }
     }
 }
 
 @Composable
-fun VerQr(acceso: AccesoViewModel, negocio: Negocio, punto: PuntoQr, calcomanias: Calcomanias, atras: () -> Unit) {
+fun VerQr(
+    acceso: AccesoViewModel,
+    negocio: Negocio,
+    punto: PuntoQr,
+    calcomanias: Calcomanias,
+    editar: (String, String) -> Unit,
+    atras: () -> Unit,
+) {
     val contexto = LocalContext.current
     var confirmar by rememberSaveable { mutableStateOf(false) }
     // Con servidor se comparte, para que la lea el teléfono de otra persona.
@@ -107,9 +162,30 @@ fun VerQr(acceso: AccesoViewModel, negocio: Negocio, punto: PuntoQr, calcomanias
             Text("Preparando el código. La primera vez hace falta internet.")
             return@Pantalla
         }
-        val imagen = remember(texto, punto.titulo) { imagenQr(texto, punto.titulo) }
-        Image(imagen.asImageBitmap(), contentDescription = "Código QR de ${punto.titulo}", Modifier.fillMaxWidth())
-        BotonGrande("Compartir o imprimir") { compartirQr(contexto, imagen, punto.titulo) }
+        val abajo = NombreNegocio.paraMostrar(contexto, negocio)
+        val imagen = remember(texto, punto.titulo, abajo) { imagenQr(contexto, texto, punto.enEstampa, abajo) }
+        Image(
+            imagen.asImageBitmap(),
+            contentDescription = "Código QR de ${punto.titulo}",
+            Modifier.fillMaxWidth().padding(horizontal = 8.dp).shadow(6.dp, RoundedCornerShape(22.dp)),
+        )
+        BotonGrande("Compartir o imprimir", icono = IconoCompartir) { compartirQr(contexto, imagen, punto.titulo) }
+        if (punto.tipo != "local") {
+            var nombre by rememberSaveable(punto.titulo) { mutableStateOf(punto.titulo) }
+            var telefono by rememberSaveable(punto.telefono) { mutableStateOf(punto.telefono) }
+            Tarjeta("Editar datos") {
+                CampoTexto("Nombre", nombre) { nombre = it }
+                CampoNumero("Teléfono", telefono) { telefono = it }
+                Box(Modifier.fillMaxWidth().background(Color(0xFFF3F6F4), RoundedCornerShape(12.dp)).padding(12.dp)) {
+                    Nota("La estampa ya impresa sigue sirviendo; imprime otra si quieres el nombre nuevo.")
+                }
+                BotonGrande(
+                    "Guardar cambios",
+                    activo = nombre.isNotBlank() &&
+                        (nombre.trim() != punto.titulo || telefono.trim() != punto.telefono),
+                ) { editar(nombre.trim(), telefono.trim()) }
+            }
+        }
         if (!confirmar) {
             BotonSecundario("Cambiar este código") { confirmar = true }
         } else {

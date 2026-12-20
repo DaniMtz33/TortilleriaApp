@@ -1,5 +1,8 @@
 package mx.tortilleria.app
 
+import mx.tortilleria.app.core.datos.NombreNegocio
+import mx.tortilleria.app.core.ui.dibujoDeRol
+import mx.tortilleria.app.core.ui.BotonCompartirCodigo
 import mx.tortilleria.app.core.ui.IconoLlave
 import mx.tortilleria.app.core.ui.BotonEntrada
 import mx.tortilleria.app.core.ui.PantallaBienvenida
@@ -98,6 +101,9 @@ class ServidorActivity : MainActivity() {
             Toast.makeText(contexto, mensaje, Toast.LENGTH_LONG).show()
         }
     }
+
+    override fun guardarNombreNegocio(negocio: Negocio, nombre: String) =
+        servidor.guardarNombreNegocio(ServidorActivity.negocio, negocio, nombre)
 
     override fun cerrarSesionCompleta() {
         servidor.salir()
@@ -257,7 +263,7 @@ private fun Acceso(
     }
 
     when {
-        cuenta != null -> Pantalla("Tlaxcalli") {
+        cuenta != null -> {
             var falta by remember { mutableStateOf(servidor.faltaNombreDueno()) }
             val esDueno = cuenta.rol == Rol.DUENO
             val nombre = servidor.nombreDueno().takeIf { esDueno && !falta } ?: cuenta.nombre
@@ -276,8 +282,21 @@ private fun Acceso(
                     falta = servidor.faltaNombreDueno()
                 }
             }
+            var escritoNegocio by rememberSaveable { mutableStateOf("") }
             // Se pregunta una sola vez.
-            if (esDueno && falta) {
+            if (esDueno && !falta && NombreNegocio.de(contexto, cuenta.negocio) == "") {
+                Pantalla("Tlaxcalli") {
+                    val cual = if (cuenta.negocio == Negocio.MOLINO) "tu molino" else "tu tortillería"
+                    Portada("¿Cómo se llama $cual?", "Aparece al entrar y en las estampas con QR.")
+                    CampoTexto("Nombre de $cual", escritoNegocio) { escritoNegocio = it }
+                    BotonGrande("Guardar nombre", activo = escritoNegocio.isNotBlank()) {
+                        servidor.abierta()?.let { servidor.guardarNombreNegocio(it.negocio, cuenta.negocio, escritoNegocio.trim()) }
+                        escritoNegocio = ""
+                    }
+                    BotonSalida("Cerrar sesión") { cerrarSesion() }
+                }
+            } else if (esDueno && falta) {
+                Pantalla("Tlaxcalli") {
                 Portada("¿Cómo te llamas?", "Así te saluda la app.")
                 val escrito = camposNombre()
                 if (red.error.isNotEmpty()) Aviso(red.error)
@@ -288,23 +307,25 @@ private fun Acceso(
                     }
                 }
                 BotonSalida("Cerrar sesión") { cerrarSesion() }
-                return@Pantalla
-            }
-            Portada("Hola, $nombre", "${cuenta.rol.texto} · ${cuenta.negocio.texto}")
-            BotonGrande("Entrar a mi pantalla") { abrir(cuenta) }
-            if (cuenta.rol == Rol.DUENO) {
-                val otro = if (cuenta.negocio == Negocio.MOLINO) Negocio.TORTILLERIA else Negocio.MOLINO
-                val cual = if (otro == Negocio.MOLINO) "molino de masa" else "tortillería"
-                BotonSecundario("Ir a mi $cual", if (otro == Negocio.MOLINO) R.drawable.ic_molino else R.drawable.ic_tortilleria) {
-                    red.hacer {
-                        val id = servidor.abrirNegocio(otro)
-                        dentro(id, Cuenta(0, otro, Rol.DUENO, cuenta.nombre))
-                    }
                 }
-                if (red.error.isNotEmpty()) Aviso(red.error)
+            } else {
+                PantallaBienvenida(NombreNegocio.paraMostrar(contexto, cuenta.negocio), "Hola, $nombre") {
+                BotonEntrada("Entrar a mi pantalla", principal = true, dibujo = dibujoDeRol(cuenta.rol)) { abrir(cuenta) }
+                if (cuenta.rol == Rol.DUENO) {
+                    val otro = if (cuenta.negocio == Negocio.MOLINO) Negocio.TORTILLERIA else Negocio.MOLINO
+                    val cual = if (otro == Negocio.MOLINO) "molino de masa" else "tortillería"
+                    BotonEntrada("Ir a mi $cual", dibujo = if (otro == Negocio.MOLINO) R.drawable.ic_molino else R.drawable.ic_tortilleria) {
+                        red.hacer {
+                            val id = servidor.abrirNegocio(otro)
+                            dentro(id, Cuenta(0, otro, Rol.DUENO, cuenta.nombre))
+                        }
+                    }
+                    if (red.error.isNotEmpty()) Aviso(red.error)
+                }
+                BotonHuella(comoEntrada = true)
+                BotonSalida("Cerrar sesión") { cerrarSesion() }
+                }
             }
-            BotonHuella()
-            BotonSalida("Cerrar sesión") { cerrarSesion() }
         }
 
         paso == "dueno" -> EntradaDueno(servidor, red, atras) { id, nueva ->
@@ -379,15 +400,43 @@ private fun EntradaDueno(
     var correo by rememberSaveable { mutableStateOf("") }
     var clave by remember { mutableStateOf("") }
     var nueva by rememberSaveable { mutableStateOf(false) }
+    var ambos by rememberSaveable { mutableStateOf(false) }
+    var tortilleria by rememberSaveable { mutableStateOf("") }
+    var delMolino by rememberSaveable { mutableStateOf("") }
     Pantalla(if (nueva) "Crear cuenta" else "Soy el dueño", atras) {
-        Opciones(Negocio.entries, negocio, { it.texto }) { negocio = it }
+        if (nueva) {
+            Text("¿Qué tienes?")
+            Opciones(Negocio.entries + null, negocio.takeUnless { ambos }, { it?.texto ?: "Ambos" }) {
+                ambos = it == null
+                negocio = it ?: Negocio.TORTILLERIA
+            }
+        } else {
+            Opciones(Negocio.entries, negocio, { it.texto }) {
+                negocio = it
+                ambos = false
+            }
+        }
         val nombre = if (nueva) camposNombre() else null
+        if (nueva) {
+            if (ambos || negocio == Negocio.TORTILLERIA) {
+                CampoTexto("Nombre de tu tortillería", tortilleria) { tortilleria = it }
+            }
+            if (ambos || negocio == Negocio.MOLINO) CampoTexto("Nombre de tu molino", delMolino) { delMolino = it }
+        }
+        val elegidos = if (ambos) Negocio.entries else listOf(negocio)
+        val conNombre = !nueva || elegidos.all { (if (it == Negocio.MOLINO) delMolino else tortilleria).isNotBlank() }
         CampoTexto("Correo", correo) { correo = it.trim() }
         CampoClave("Contraseña (8 o más)", clave, false) { clave = it }
         if (red.error.isNotEmpty()) Aviso(red.error)
-        val listo = "@" in correo && clave.length >= 8 && !red.ocupado
+        val listo = "@" in correo && clave.length >= 8 && !red.ocupado && conNombre
         fun entrar() = red.hacer {
             val id = servidor.entrarDueno(negocio, correo, clave, nombre)
+            if (nueva) {
+                elegidos.forEach {
+                    val suyo = if (it == negocio) id else servidor.abrirNegocio(it)
+                    servidor.guardarNombreNegocio(suyo, it, (if (it == Negocio.MOLINO) delMolino else tortilleria).trim())
+                }
+            }
             clave = ""
             dentro(id, Cuenta(0, negocio, Rol.DUENO, servidor.nombreDueno()))
         }
@@ -424,6 +473,7 @@ private fun PersonalServidor(
             Tarjeta("Código nuevo (se usa una vez)") {
                 Text("Dáselo a la persona ahora; no se vuelve a mostrar.")
                 Dato("Para ${recien.substringBefore('|')}", recien.substringAfter('|'))
+                BotonCompartirCodigo(recien.substringBefore('|'), recien.substringAfter('|'))
             }
         }
         Tarjeta("Invitar") {
