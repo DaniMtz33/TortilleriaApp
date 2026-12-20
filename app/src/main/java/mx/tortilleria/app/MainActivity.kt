@@ -1,5 +1,6 @@
 package mx.tortilleria.app
 
+import mx.tortilleria.app.feature.delivery.EntregaSinQr
 import mx.tortilleria.app.core.seguridad.fichaQr
 import mx.tortilleria.app.core.calculo.textoQr
 import mx.tortilleria.app.core.datos.NombreNegocio
@@ -240,6 +241,7 @@ private fun App(actividad: MainActivity) {
         composable("repartidor") { MenuRepartidor(vm, ir, atras) }
         composable("miCarga") { MiCarga(vm, atras) }
         composable("escanear") { EscanearTienda(vm, { ir("entrega/$it") }, atras) }
+        composable("sinQr") { EntregaSinQr(vm, { ir("entrega/$it") }, atras) }
         composable("entrega/{id}", listOf(navArgument("id") { type = NavType.IntType })) { entrada ->
             EntregaYCobro(
                 vm,

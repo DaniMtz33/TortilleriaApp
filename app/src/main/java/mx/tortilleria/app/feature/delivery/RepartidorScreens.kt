@@ -70,6 +70,7 @@ fun MenuRepartidor(vm: PrototipoViewModel, ir: (String) -> Unit, atras: () -> Un
                 BotonMenu(R.drawable.ic_carga, "Mi carga") { ir("miCarga") }
                 BotonMenu(R.drawable.ic_pedidos, "Pedidos (${e.pedidos.count { !it.cancelado }})") { ir("pedidos") }
                 BotonMenu(R.drawable.ic_escanear, "Escanear tienda", activo = e.viajes.any { it.confirmado } && e.cierreRuta == null) { ir("escanear") }
+                BotonMenu(R.drawable.ic_tienda, "Entrega sin QR", activo = e.viajes.any { it.confirmado } && e.cierreRuta == null) { ir("sinQr") }
                 BotonMenu(R.drawable.ic_gastos, "Gastos") { ir("gastosRuta") }
                 BotonMenu(R.drawable.ic_cierre_ruta, "Cierre de ruta", activo = e.cargaConfirmada) { ir("cierreRuta") }
             }
@@ -105,6 +106,19 @@ fun EscanearTienda(vm: PrototipoViewModel, elegir: (Int) -> Unit, atras: () -> U
     Pantalla("Escanear tienda", atras) {
         Text("Simulado: toca la tienda como si escanearas su calcomanía.")
         vm.estado.tiendas.forEach { tienda -> BotonMenu(R.drawable.ic_tienda, tienda.nombre) { elegir(tienda.id) } }
+    }
+}
+
+/** Para cuando la calcomanía no está o la cámara no la lee. */
+@Composable
+fun EntregaSinQr(vm: PrototipoViewModel, elegir: (Int) -> Unit, atras: () -> Unit) {
+    Pantalla("Entrega sin QR", atras) {
+        if (vm.estado.tiendas.isEmpty()) {
+            EstadoVacio(R.drawable.ic_tienda, "Todavía no hay tiendas.", "El dueño las da de alta.")
+        } else {
+            Text("Elige la tienda donde estás dejando la tortilla.")
+            vm.estado.tiendas.forEach { tienda -> BotonMenu(R.drawable.ic_tienda, tienda.nombre) { elegir(tienda.id) } }
+        }
     }
 }
 

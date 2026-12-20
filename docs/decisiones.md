@@ -30,6 +30,7 @@
 | 2026-12-14 | Piloto con Mauricio: tortillería, molino y pedidos sobre el proyecto real en plan Blaze. | Pedido del responsable. | Responsable del proyecto |
 | 2026-12-14 | Huella opcional para abrir la app sobre la sesión iniciada; se vuelve a pedir tras un minuto fuera. No sustituye al PIN ni identifica al empleado en un teléfono compartido. | Responsable del proyecto |
 | 2026-12-14 | Pedidos (propuesta): se cambian hasta un día antes y se cancelan hasta el día de la entrega; pueden hacerlo la tienda (los suyos), el dueño, el encargado y el repartidor. | Responsable del proyecto, por confirmar |
+| 2026-12-20 | El repartidor puede registrar una entrega sin escanear, eligiendo la tienda de la lista. Cambia RF-22 ("sin escaneo no hay captura"). | Pedido del responsable del proyecto. | Responsable del proyecto |
 
 ## Pendientes de la sección 17
 
