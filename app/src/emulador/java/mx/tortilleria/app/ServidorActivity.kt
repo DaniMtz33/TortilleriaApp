@@ -500,6 +500,24 @@ private fun PersonalServidor(
         gente.forEach { persona ->
             Tarjeta("${persona.nombre} · ${persona.rol.replaceFirstChar { it.uppercase() }}") {
                 Text(if (persona.activo) "Con acceso o invitado." else "Dado de baja.")
+                var editando by rememberSaveable(persona.uid) { mutableStateOf(false) }
+                if (editando) {
+                    var nuevo by rememberSaveable(persona.uid) { mutableStateOf(persona.nombre) }
+                    CampoTexto("Nombre", nuevo) { nuevo = it }
+                    BotonGrande(
+                        "Guardar nombre",
+                        activo = nuevo.isNotBlank() && nuevo.trim() != persona.nombre && !red.ocupado,
+                    ) {
+                        red.hacer {
+                            servidor.renombrar(negocio, persona.uid, nuevo.trim())
+                            editando = false
+                            gente = servidor.personal(negocio)
+                        }
+                    }
+                    BotonSecundario("Cancelar") { editando = false }
+                } else {
+                    BotonSecundario("Editar nombre") { editando = true }
+                }
                 BotonSecundario("Nuevo código (cambió de teléfono o olvidó su PIN)") {
                     red.hacer {
                         recien = "${persona.nombre}|${servidor.renovar(negocio, persona.uid)}"

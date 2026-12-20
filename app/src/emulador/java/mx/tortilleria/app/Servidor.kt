@@ -212,6 +212,11 @@ class Servidor private constructor(private val contexto: Context) {
             Empleado(it.id, it.getString("nombre").orEmpty(), it.getString("rol").orEmpty(), it.getBoolean("activo") == true)
         }.sortedBy { it.nombre }
 
+    /** Las reglas solo se lo permiten al dueño; quien ya entró ve el cambio al volver a entrar. */
+    suspend fun renombrar(negocio: String, uid: String, nombre: String) {
+        base.document("businesses/$negocio/users/$uid").update("nombre", nombre).esperar()
+    }
+
     private suspend fun llamar(funcion: String, datos: Map<String, Any?>): Map<*, *> =
         funciones.getHttpsCallable(funcion).call(datos).esperar().getData() as Map<*, *>
 
