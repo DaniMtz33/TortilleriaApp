@@ -102,7 +102,10 @@ class Sincronizacion(
     }
 
     private fun tiendaDe(d: DocumentSnapshot): Tienda? = runCatching {
-        Tienda(d.id.toInt(), d.getString("nombre")!!, d.getString("telefono")!!, d.getLong("precioCentavos")!!)
+        Tienda(
+            d.id.toInt(), d.getString("nombre")!!, d.getString("telefono")!!, d.getLong("precioCentavos")!!,
+            conQr = d.getBoolean("sinQr") != true,
+        )
     }.getOrNull()
 
     private fun pedidoDe(d: DocumentSnapshot): Pedido? = runCatching {
@@ -112,11 +115,11 @@ class Sincronizacion(
         )
     }.getOrNull()
 
-    override fun altaTienda(id: Int, nombre: String, telefono: String, precio: Long) =
-        vigilar(
-            negocio.collection("stores").document(id.toString())
-                .set(mapOf("nombre" to nombre, "telefono" to telefono, "precioCentavos" to precio)),
-        )
+    override fun altaTienda(id: Int, nombre: String, telefono: String, precio: Long, conQr: Boolean) {
+        val tienda = mutableMapOf<String, Any>("nombre" to nombre, "telefono" to telefono, "precioCentavos" to precio)
+        if (!conQr) tienda["sinQr"] = true
+        vigilar(negocio.collection("stores").document(id.toString()).set(tienda))
+    }
 
     override fun pedir(pedido: Pedido) =
         vigilar(

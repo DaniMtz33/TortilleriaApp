@@ -1,5 +1,6 @@
 package mx.tortilleria.app.feature.delivery
 
+import mx.tortilleria.app.core.ui.Nota
 import mx.tortilleria.app.core.ui.AvisoSuave
 import mx.tortilleria.app.core.ui.Tono
 import mx.tortilleria.app.core.ui.Pastilla
@@ -180,14 +181,20 @@ fun AltaTienda(vm: PrototipoViewModel, atras: () -> Unit) {
     var nombre by rememberSaveable { mutableStateOf("") }
     var telefono by rememberSaveable { mutableStateOf("") }
     var precio by rememberSaveable { mutableStateOf("") }
+    var conQr by rememberSaveable { mutableStateOf(true) }
     Pantalla("Alta de tienda", atras) {
         CampoTexto("Nombre de la tienda", nombre) { nombre = it }
         CampoNumero("Teléfono", telefono) { telefono = it }
         CampoNumero("Precio por kilo ($)", precio) { precio = it }
-        Text("Al guardar se liga una calcomanía nueva y la ubicación (simulado).")
+        Text("¿Generar código QR para esta tienda?")
+        Opciones(listOf(true, false), conQr, { if (it) "Con QR" else "Sin QR" }) { conQr = it }
+        Nota(
+            if (conQr) "Su estampa queda en Códigos QR para imprimirla."
+            else "Las entregas se anotan con \"Entrega sin QR\".",
+        )
         val centavos = aCentavos(precio)
         BotonGrande("Guardar tienda", activo = nombre.isNotBlank() && centavos != null && centavos > 0) {
-            vm.altaTienda(nombre.trim(), telefono.trim(), centavos!!)
+            vm.altaTienda(nombre.trim(), telefono.trim(), centavos!!, conQr)
             atras()
         }
     }

@@ -156,7 +156,8 @@ private fun App(actividad: MainActivity) {
 
     fun puntosQr(negocio: Negocio): List<PuntoQr> =
         listOf(PuntoQr("Entrada y salida del local", "local")) + when (negocio) {
-            Negocio.TORTILLERIA -> vm.estado.tiendas.map { PuntoQr(it.nombre, "tienda", it.id, it.telefono) }
+            Negocio.TORTILLERIA ->
+                vm.estado.tiendas.filter { it.conQr }.map { PuntoQr(it.nombre, "tienda", it.id, it.telefono) }
             Negocio.MOLINO -> molino.estado.clientes.map { PuntoQr(it.nombre, "tortilleria", it.id, it.telefono) }
         }
 
@@ -208,6 +209,9 @@ private fun App(actividad: MainActivity) {
                 },
                 guardarNombre = { actividad.guardarNombreNegocio(negocio, it) },
                 abrir = { p -> ir("verQr/${negocio.name}/${p.tipo}/${p.id}") },
+                sinQr = if (negocio == Negocio.MOLINO) emptyList()
+                else vm.estado.tiendas.filterNot { it.conQr }.map { it.id to it.nombre },
+                darQr = { vm.ponerQr(it) },
                 atras = atras,
             )
         }

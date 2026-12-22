@@ -141,7 +141,7 @@ interface Nube {
     fun cerrarRuta(devueltoG: Long, mermaG: Long, efectivoCentavos: Long, hora: String)
     /** El servidor pone la carga, lo que regresó, el efectivo, la fecha y las cuentas. */
     fun hacerCorte(datos: Corte)
-    fun altaTienda(id: Int, nombre: String, telefono: String, precio: Long)
+    fun altaTienda(id: Int, nombre: String, telefono: String, precio: Long, conQr: Boolean)
     fun pedir(pedido: Pedido)
     fun cambiarPedido(pedido: Pedido)
     /** Turno de quien usa este teléfono; la entrada abre uno nuevo. */
@@ -366,7 +366,7 @@ class PrototipoViewModel(app: Application) : AndroidViewModel(app) {
         estado.tiendas.filter { it.id > Estado().tiendas.size }.forEach {
             nuevas.put(
                 JSONObject().put("id", it.id).put("nombre", it.nombre)
-                    .put("telefono", it.telefono).put("precio", it.precioCentavos),
+                    .put("telefono", it.telefono).put("precio", it.precioCentavos).put("conQr", it.conQr),
             )
         }
         memoria.edit().putString("tiendas", nuevas.toString()).apply()
@@ -376,7 +376,10 @@ class PrototipoViewModel(app: Application) : AndroidViewModel(app) {
         val lista = JSONArray(memoria.getString("tiendas", "[]"))
         return Estado().tiendas + List(lista.length()) { i ->
             val o = lista.getJSONObject(i)
-            Tienda(o.getInt("id"), o.getString("nombre"), o.getString("telefono"), o.getLong("precio"))
+            Tienda(
+                o.getInt("id"), o.getString("nombre"), o.getString("telefono"), o.getLong("precio"),
+                conQr = o.optBoolean("conQr", true),
+            )
         }
     }
 
@@ -640,21 +643,29 @@ class PrototipoViewModel(app: Application) : AndroidViewModel(app) {
     /** Corrige nombre o teléfono; el precio y lo demás se quedan igual. */
     fun editarTienda(id: Int, nombre: String, telefono: String) {
         val tienda = estado.tiendas.firstOrNull { it.id == id } ?: return
-        nube?.let { return it.altaTienda(id, nombre, telefono, tienda.precioCentavos) }
+        nube?.let { return it.altaTienda(id, nombre, telefono, tienda.precioCentavos, tienda.conQr) }
         estado = estado.copy(
             tiendas = estado.tiendas.map { if (it.id == id) it.copy(nombre = nombre, telefono = telefono) else it },
         )
         guardarInsumos()
     }
 
-    fun altaTienda(nombre: String, telefono: String, precio: Long): Int {
+    /** A una tienda que se dio de alta sin calcomanía, el dueño se la puede pedir después. */
+    fun ponerQr(id: Int) {
+        val tienda = estado.tiendas.firstOrNull { it.id == id } ?: return
+        nube?.let { return it.altaTienda(id, tienda.nombre, tienda.telefono, tienda.precioCentavos, true) }
+        estado = estado.copy(tiendas = estado.tiendas.map { if (it.id == id) it.copy(conQr = true) else it })
+        guardarInsumos()
+    }
+
+    fun altaTienda(nombre: String, telefono: String, precio: Long, conQr: Boolean = true): Int {
         nube?.let {
             val id = Random.nextInt(1, Int.MAX_VALUE)
-            it.altaTienda(id, nombre, telefono, precio)
+            it.altaTienda(id, nombre, telefono, precio, conQr)
             return id
         }
         val id = (estado.tiendas.maxOfOrNull { it.id } ?: 0) + 1
-        estado = estado.copy(tiendas = estado.tiendas + Tienda(id, nombre, telefono, precio))
+        estado = estado.copy(tiendas = estado.tiendas + Tienda(id, nombre, telefono, precio, conQr = conQr))
         guardarInsumos()
         return id
     }

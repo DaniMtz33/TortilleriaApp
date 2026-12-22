@@ -105,6 +105,8 @@ fun ListaQr(
     preparar: (PuntoQr) -> Unit,
     guardarNombre: (String) -> Unit,
     abrir: (PuntoQr) -> Unit,
+    sinQr: List<Pair<Int, String>>,
+    darQr: (Int) -> Unit,
     atras: () -> Unit,
 ) {
     val contexto = LocalContext.current
@@ -133,6 +135,11 @@ fun ListaQr(
         if (preparando) Nota("Preparando los códigos. Vuelve a tocar en un momento.")
         Text("Toca uno para verlo, imprimirlo o cambiarlo.")
         puntos.forEach { punto -> BotonMenu(R.drawable.ic_qr, punto.titulo) { abrir(punto) } }
+        if (sinQr.isNotEmpty()) {
+            Tarjeta("Tiendas sin QR") {
+                sinQr.forEach { (id, tienda) -> BotonSecundario("Crear QR de $tienda") { darQr(id) } }
+            }
+        }
     }
 }
 

@@ -41,6 +41,8 @@ data class Tienda(
     val saldoAnteriorCentavos: Long = 0,
     val tieneApp: Boolean = false,
     val anteriores: List<Movimiento> = emptyList(),
+    /** El dueño decide si a esta tienda se le genera calcomanía. */
+    val conQr: Boolean = true,
 )
 
 /** Historial inventado de días anteriores. */
