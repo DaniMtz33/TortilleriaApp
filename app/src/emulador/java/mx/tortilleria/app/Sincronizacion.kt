@@ -77,7 +77,7 @@ class Sincronizacion(
             escuchas += escucharCalcomanias(negocio, datos.calcomanias, alFallar)
         }
         if (rol == Rol.DUENO || rol == Rol.ENCARGADO) escucharProduccion()
-        if (rol != Rol.ENCARGADO) escucharVentas(rol, cliente)
+        escucharVentas(rol, cliente)
     }
 
     /** Tiendas y pedidos; la tienda solo pide lo suyo. */
@@ -270,6 +270,8 @@ class Sincronizacion(
             entregas = docs.mapNotNull { entregaDe(it) }
             datos.recibir(entregas, pagos)
         }
+        // El encargado necesita las entregas para el cuadre de cada ruta; los pagos no los puede ver.
+        if (rol == Rol.ENCARGADO) return
         escuchas += escuchar(dePagos) { docs ->
             pagos = Sincronia.juntar(docs.mapNotNull { reporteDe(it) })
             datos.recibir(entregas, pagos)
