@@ -1,5 +1,6 @@
 package mx.tortilleria.app.feature.auth
 
+import mx.tortilleria.app.core.ui.Tarjeta
 import mx.tortilleria.app.core.datos.NombreNegocio
 import mx.tortilleria.app.core.ui.dibujoDeRol
 import mx.tortilleria.app.core.ui.BotonEntrada
@@ -141,12 +142,14 @@ fun EntrarNegocio(
     var nombre by rememberSaveable { mutableStateOf("") }
     Pantalla(negocio.texto, atras) {
         if (acceso.cuentas.duenoDe(negocio) == null) {
-            Text("Todavía no hay dueño en este teléfono. Si tú eres el dueño, crea tu cuenta.")
-            CampoTexto("Tu nombre completo", nombre) { nombre = it }
-            val pin = pinNuevo()
-            BotonGrande("Crear mi cuenta de dueño", activo = nombre.isNotBlank() && pin != null) {
-                acceso.crearDueno(negocio, nombre, pin!!)?.let(entro)
-            }
+            Tarjeta(null) {
+                Text("Todavía no hay dueño en este teléfono. Si tú eres el dueño, crea tu cuenta.")
+                CampoTexto("Tu nombre completo", nombre) { nombre = it }
+                val pin = pinNuevo()
+                BotonGrande("Crear mi cuenta de dueño", activo = nombre.isNotBlank() && pin != null) {
+                    acceso.crearDueno(negocio, nombre, pin!!)?.let(entro)
+                }
+        }
         } else {
             Text("¿Quién eres?")
             acceso.cuentas.lista.filter { it.negocio == negocio && it.activa && !it.pendiente }.forEach {
@@ -163,13 +166,15 @@ fun PonerPin(acceso: AccesoViewModel, id: Int, entro: (Cuenta) -> Unit, atras: (
     var error by rememberSaveable { mutableStateOf("") }
     val cuenta = acceso.cuentas.lista.firstOrNull { it.id == id } ?: return
     Pantalla(cuenta.nombre, atras) {
-        CampoPin("Tu PIN", pin) { pin = it }
-        if (error.isNotEmpty()) Aviso(error)
-        BotonGrande("Entrar", activo = pin.length == DIGITOS_PIN) {
-            val resultado = acceso.entrar(id, pin)
-            pin = ""
-            error = mensaje(resultado, "PIN")
-            if (resultado is Acceso.Entro) entro(resultado.cuenta)
+        Tarjeta(null) {
+            CampoPin("Tu PIN", pin) { pin = it }
+            if (error.isNotEmpty()) Aviso(error)
+            BotonGrande("Entrar", activo = pin.length == DIGITOS_PIN) {
+                val resultado = acceso.entrar(id, pin)
+                pin = ""
+                error = mensaje(resultado, "PIN")
+                if (resultado is Acceso.Entro) entro(resultado.cuenta)
+            }
         }
     }
 }
@@ -179,13 +184,15 @@ fun UsarCodigo(acceso: AccesoViewModel, entro: (Cuenta) -> Unit, atras: () -> Un
     var codigo by rememberSaveable { mutableStateOf("") }
     var error by rememberSaveable { mutableStateOf("") }
     Pantalla("Código de invitación", atras) {
-        CampoTexto("Código que te dio el dueño", codigo) { codigo = it.uppercase().take(8) }
-        val pin = pinNuevo()
-        if (error.isNotEmpty()) Aviso(error)
-        BotonGrande("Activar mi acceso", activo = codigo.length == 8 && pin != null) {
-            val resultado = acceso.activar(codigo, pin!!) ?: return@BotonGrande
-            error = mensaje(resultado, "Código")
-            if (resultado is Acceso.Entro) entro(resultado.cuenta)
+        Tarjeta(null) {
+            CampoTexto("Código que te dio el dueño", codigo) { codigo = it.uppercase().take(8) }
+            val pin = pinNuevo()
+            if (error.isNotEmpty()) Aviso(error)
+            BotonGrande("Activar mi acceso", activo = codigo.length == 8 && pin != null) {
+                val resultado = acceso.activar(codigo, pin!!) ?: return@BotonGrande
+                error = mensaje(resultado, "Código")
+                if (resultado is Acceso.Entro) entro(resultado.cuenta)
+            }
         }
     }
 }

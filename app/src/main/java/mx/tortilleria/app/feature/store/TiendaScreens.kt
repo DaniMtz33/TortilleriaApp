@@ -67,7 +67,11 @@ fun NavGraphBuilder.rutasTienda(vm: PrototipoViewModel, ir: (String) -> Unit, at
 @Composable
 private fun ElegirTienda(vm: PrototipoViewModel, ir: (String) -> Unit, atras: () -> Unit) {
     Pantalla("Tienda", atras) {
-        Text("Simulado: en la app real se entra con código de invitación y PIN.")
+        if (vm.estado.tiendas.isEmpty()) {
+            EstadoVacio(R.drawable.ic_tienda, "Todavía no hay tiendas.", "El dueño las da de alta.")
+        } else {
+            Text("Simulado: en la app real se entra con código de invitación y PIN.")
+        }
         vm.estado.tiendas.forEach { tienda ->
             BotonMenu(R.drawable.ic_tienda, tienda.nombre) {
                 vm.tiendaEntro(tienda.id)
@@ -225,7 +229,9 @@ private fun NuevoPedido(vm: PrototipoViewModel, id: Int, atras: () -> Unit) {
             }
         }
         val mios = vm.estado.pedidos.filter { it.tiendaId == id }
-        if (mios.isNotEmpty()) {
+        if (mios.isEmpty()) {
+            EstadoVacio(R.drawable.ic_pedidos, "Todavía no tienes pedidos.", "Los que envíes aparecerán aquí.", completo = false)
+        } else {
             Text("Mis pedidos", style = MaterialTheme.typography.titleMedium)
             mios.forEach { TarjetaPedido(vm, it, "${Pedidos.dia(it.fecha)}, ${it.hora}") }
         }

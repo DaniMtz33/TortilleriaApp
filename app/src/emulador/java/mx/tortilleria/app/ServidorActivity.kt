@@ -1,5 +1,14 @@
 package mx.tortilleria.app
 
+import androidx.compose.ui.Alignment
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import mx.tortilleria.app.core.ui.BotonCompacto
+import mx.tortilleria.app.core.ui.IconoOcultar
+import mx.tortilleria.app.core.ui.IconoVer
 import mx.tortilleria.app.core.datos.NombreNegocio
 import mx.tortilleria.app.core.ui.dibujoDeRol
 import mx.tortilleria.app.core.ui.BotonCompartirCodigo
@@ -12,7 +21,6 @@ import mx.tortilleria.app.core.ui.coloresDeCampo
 import mx.tortilleria.app.core.ui.FormaDeCampo
 import mx.tortilleria.app.core.ui.BotonSalida
 import androidx.compose.ui.text.input.VisualTransformation
-import androidx.compose.material3.TextButton
 import mx.tortilleria.app.core.ui.Huella
 import mx.tortilleria.app.core.ui.BotonHuella
 import mx.tortilleria.app.R
@@ -199,7 +207,11 @@ private fun CampoClave(etiqueta: String, valor: String, numeros: Boolean, onCamb
         shape = FormaDeCampo,
         colors = coloresDeCampo(),
         visualTransformation = if (visible) VisualTransformation.None else PasswordVisualTransformation(),
-        trailingIcon = { TextButton(onClick = { visible = !visible }) { Text(if (visible) "Ocultar" else "Ver") } },
+        trailingIcon = {
+            IconButton(onClick = { visible = !visible }) {
+                Icon(if (visible) IconoOcultar else IconoVer, if (visible) "Ocultar" else "Ver")
+            }
+        },
         keyboardOptions = KeyboardOptions(
             keyboardType = if (numeros) KeyboardType.NumberPassword else KeyboardType.Password,
         ),
@@ -337,14 +349,16 @@ private fun Acceso(
             var codigo by rememberSaveable { mutableStateOf("") }
             var pin by remember { mutableStateOf("") }
             var otra by remember { mutableStateOf("") }
-            CampoTexto("Código que te dio el dueño", codigo) { codigo = it.uppercase().take(8) }
-            CampoClave("Crea tu PIN de $DIGITOS_PIN números", pin, true) { pin = it }
-            CampoClave("Repite tu PIN", otra, true) { otra = it }
-            if (pin.length == DIGITOS_PIN && !pinValido(pin)) Aviso("Ese PIN es muy fácil de adivinar.")
-            if (otra.length == DIGITOS_PIN && otra != pin) Aviso("Los dos PIN no son iguales.")
-            if (red.error.isNotEmpty()) Aviso(red.error)
-            val listo = codigo.length == 8 && pinValido(pin) && pin == otra && !red.ocupado
-            BotonGrande("Activar mi acceso", activo = listo) { red.hacer { entrar(servidor.canjear(codigo, pin)) } }
+            Tarjeta(null) {
+                CampoTexto("Código que te dio el dueño", codigo) { codigo = it.uppercase().take(8) }
+                CampoClave("Crea tu PIN de $DIGITOS_PIN números", pin, true) { pin = it }
+                CampoClave("Repite tu PIN", otra, true) { otra = it }
+                if (pin.length == DIGITOS_PIN && !pinValido(pin)) Aviso("Ese PIN es muy fácil de adivinar.")
+                if (otra.length == DIGITOS_PIN && otra != pin) Aviso("Los dos PIN no son iguales.")
+                if (red.error.isNotEmpty()) Aviso(red.error)
+                val listo = codigo.length == 8 && pinValido(pin) && pin == otra && !red.ocupado
+                BotonGrande("Activar mi acceso", activo = listo) { red.hacer { entrar(servidor.canjear(codigo, pin)) } }
+            }
         }
 
         paso.startsWith("pin:") -> {
@@ -355,12 +369,14 @@ private fun Acceso(
                 // Con una sola cuenta no hace falta decir de quién es.
                 Pantalla(if (servidor.conocidas().size == 1) "Tu PIN" else persona.nombre, atras) {
                     var pin by remember { mutableStateOf("") }
-                    CampoClave("Tu PIN", pin, true) { pin = it }
-                    if (red.error.isNotEmpty()) Aviso(red.error)
-                    BotonGrande("Entrar", activo = pin.length == DIGITOS_PIN && !red.ocupado) {
-                        val escrito = pin
-                        pin = ""
-                        red.hacer { entrar(servidor.entrar(persona, escrito)) }
+                    Tarjeta(null) {
+                        CampoClave("Tu PIN", pin, true) { pin = it }
+                        if (red.error.isNotEmpty()) Aviso(red.error)
+                        BotonGrande("Entrar", activo = pin.length == DIGITOS_PIN && !red.ocupado) {
+                            val escrito = pin
+                            pin = ""
+                            red.hacer { entrar(servidor.entrar(persona, escrito)) }
+                        }
                     }
                 }
             }
@@ -404,48 +420,50 @@ private fun EntradaDueno(
     var tortilleria by rememberSaveable { mutableStateOf("") }
     var delMolino by rememberSaveable { mutableStateOf("") }
     Pantalla(if (nueva) "Crear cuenta" else "Soy el dueño", atras) {
-        if (nueva) {
-            Text("¿Qué tienes?")
-            Opciones(Negocio.entries + null, negocio.takeUnless { ambos }, { it?.texto ?: "Ambos" }) {
-                ambos = it == null
-                negocio = it ?: Negocio.TORTILLERIA
-            }
-        } else {
-            Opciones(Negocio.entries, negocio, { it.texto }) {
-                negocio = it
-                ambos = false
-            }
-        }
-        val nombre = if (nueva) camposNombre() else null
-        if (nueva) {
-            if (ambos || negocio == Negocio.TORTILLERIA) {
-                CampoTexto("Nombre de tu tortillería", tortilleria) { tortilleria = it }
-            }
-            if (ambos || negocio == Negocio.MOLINO) CampoTexto("Nombre de tu molino", delMolino) { delMolino = it }
-        }
-        val elegidos = if (ambos) Negocio.entries else listOf(negocio)
-        val conNombre = !nueva || elegidos.all { (if (it == Negocio.MOLINO) delMolino else tortilleria).isNotBlank() }
-        CampoTexto("Correo", correo) { correo = it.trim() }
-        CampoClave("Contraseña (8 o más)", clave, false) { clave = it }
-        if (red.error.isNotEmpty()) Aviso(red.error)
-        val listo = "@" in correo && clave.length >= 8 && !red.ocupado && conNombre
-        fun entrar() = red.hacer {
-            val id = servidor.entrarDueno(negocio, correo, clave, nombre)
+        Tarjeta(null) {
             if (nueva) {
-                elegidos.forEach {
-                    val suyo = if (it == negocio) id else servidor.abrirNegocio(it)
-                    servidor.guardarNombreNegocio(suyo, it, (if (it == Negocio.MOLINO) delMolino else tortilleria).trim())
+                Text("¿Qué tienes?")
+                Opciones(Negocio.entries + null, negocio.takeUnless { ambos }, { it?.texto ?: "Ambos" }) {
+                    ambos = it == null
+                    negocio = it ?: Negocio.TORTILLERIA
+                }
+            } else {
+                Opciones(Negocio.entries, negocio, { it.texto }) {
+                    negocio = it
+                    ambos = false
                 }
             }
-            clave = ""
-            dentro(id, Cuenta(0, negocio, Rol.DUENO, servidor.nombreDueno()))
-        }
-        if (nueva) {
-            BotonGrande("Crear mi cuenta", activo = listo && nombre != null) { entrar() }
-            BotonSecundario("Ya tengo cuenta") { nueva = false }
-        } else {
-            BotonGrande("Entrar", activo = listo) { entrar() }
-            BotonSecundario("Crear cuenta nueva") { nueva = true }
+            val nombre = if (nueva) camposNombre() else null
+            if (nueva) {
+                if (ambos || negocio == Negocio.TORTILLERIA) {
+                    CampoTexto("Nombre de tu tortillería", tortilleria) { tortilleria = it }
+                }
+                if (ambos || negocio == Negocio.MOLINO) CampoTexto("Nombre de tu molino", delMolino) { delMolino = it }
+            }
+            val elegidos = if (ambos) Negocio.entries else listOf(negocio)
+            val conNombre = !nueva || elegidos.all { (if (it == Negocio.MOLINO) delMolino else tortilleria).isNotBlank() }
+            CampoTexto("Correo", correo) { correo = it.trim() }
+            CampoClave("Contraseña (8 o más)", clave, false) { clave = it }
+            if (red.error.isNotEmpty()) Aviso(red.error)
+            val listo = "@" in correo && clave.length >= 8 && !red.ocupado && conNombre
+            fun entrar() = red.hacer {
+                val id = servidor.entrarDueno(negocio, correo, clave, nombre)
+                if (nueva) {
+                    elegidos.forEach {
+                        val suyo = if (it == negocio) id else servidor.abrirNegocio(it)
+                        servidor.guardarNombreNegocio(suyo, it, (if (it == Negocio.MOLINO) delMolino else tortilleria).trim())
+                    }
+                }
+                clave = ""
+                dentro(id, Cuenta(0, negocio, Rol.DUENO, servidor.nombreDueno()))
+            }
+            if (nueva) {
+                BotonGrande("Crear mi cuenta", activo = listo && nombre != null) { entrar() }
+                BotonSecundario("Ya tengo cuenta") { nueva = false }
+            } else {
+                BotonGrande("Entrar", activo = listo) { entrar() }
+                BotonSecundario("Crear cuenta nueva") { nueva = true }
+            }
         }
     }
 }
@@ -510,6 +528,7 @@ private fun PersonalServidor(
                     BotonCompartirCodigo(persona.nombre, recien.substringAfter('|'))
                 }
                 var editando by rememberSaveable(persona.uid) { mutableStateOf(false) }
+                var borrando by rememberSaveable(persona.uid) { mutableStateOf(false) }
                 if (editando) {
                     var nuevo by rememberSaveable(persona.uid) { mutableStateOf(persona.nombre) }
                     CampoTexto("Nombre", nuevo) { nuevo = it }
@@ -524,20 +543,19 @@ private fun PersonalServidor(
                         }
                     }
                     BotonSecundario("Cancelar") { editando = false }
-                } else {
-                    BotonSecundario("Editar nombre") { editando = true }
                 }
-                BotonSecundario("Nuevo código (cambió de teléfono o olvidó su PIN)") {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    if (!editando) Box(Modifier.weight(1f)) { BotonSecundario("Editar nombre") { editando = true } }
+                    if (!borrando) Box(Modifier.weight(1f)) { BotonSalida("Eliminar") { borrando = true } }
+                }
+                BotonCompacto("Nuevo código (cambió de teléfono o olvidó su PIN)") {
                     red.hacer {
                         recienTienda = null
                         recien = "${persona.nombre}|${servidor.renovar(negocio, persona.uid)}"
                         gente = servidor.personal(negocio)
                     }
                 }
-                var borrando by rememberSaveable(persona.uid) { mutableStateOf(false) }
-                if (!borrando) {
-                    BotonSalida("Eliminar") { borrando = true }
-                } else {
+                if (borrando) {
                     Aviso("${persona.nombre} ya no podrá entrar y saldrá de esta lista.")
                     BotonSecundario("Sí, eliminar") {
                         if (!red.ocupado) {

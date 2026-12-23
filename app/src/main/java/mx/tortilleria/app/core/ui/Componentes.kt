@@ -172,6 +172,17 @@ val IconoLlave = trazo("llave", relleno = false) {
     moveTo(18.5f, 18.5f); lineTo(21f, 16f)
 }
 
+val IconoVer = trazo("ver", relleno = false) {
+    moveTo(2.5f, 12f); curveTo(7f, 4.5f, 17f, 4.5f, 21.5f, 12f); curveTo(17f, 19.5f, 7f, 19.5f, 2.5f, 12f); close()
+    moveTo(12f, 9f); curveTo(8f, 9f, 8f, 15f, 12f, 15f); curveTo(16f, 15f, 16f, 9f, 12f, 9f)
+}
+
+val IconoOcultar = trazo("ocultar", relleno = false) {
+    moveTo(2.5f, 12f); curveTo(7f, 4.5f, 17f, 4.5f, 21.5f, 12f); curveTo(17f, 19.5f, 7f, 19.5f, 2.5f, 12f); close()
+    moveTo(12f, 9f); curveTo(8f, 9f, 8f, 15f, 12f, 15f); curveTo(16f, 15f, 16f, 9f, 12f, 9f)
+    moveTo(4f, 4f); lineTo(20f, 20f)
+}
+
 val IconoHuella = trazo("huella", relleno = false) {
     moveTo(5f, 7.5f); curveTo(8f, 3f, 16f, 3f, 19f, 7.5f)
     moveTo(4f, 14f); curveTo(3f, 4.5f, 21f, 4.5f, 20f, 13f)
@@ -274,7 +285,7 @@ fun AvisoCentrado(texto: String, regresar: () -> Unit) {
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(16.dp, Alignment.CenterVertically),
     ) {
-        Insignia(Color(0xFFFEF3C7)) { Icon(IconoAlerta, null, Modifier.size(72.dp), tint = Color(0xFF8A5A0B)) }
+        Insignia(Marca.maizSuave) { Icon(IconoAlerta, null, Modifier.size(72.dp), tint = Marca.ocreOscuro) }
         Text(texto, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center)
         BotonSecundario("Regresar", onClick = regresar)
     }
@@ -319,7 +330,7 @@ fun BotonMenu(@DrawableRes dibujo: Int, texto: String, activo: Boolean = true, o
         Row(
             Modifier
                 .fillMaxWidth()
-                .alpha(if (activo) 1f else 0.45f)
+                .alpha(if (activo) 1f else 0.6f)
                 .heightIn(min = if (enSeccion) 60.dp else 72.dp)
                 .padding(horizontal = 12.dp, vertical = if (enSeccion) 8.dp else 12.dp),
             verticalAlignment = Alignment.CenterVertically,
@@ -334,7 +345,7 @@ fun BotonMenu(@DrawableRes dibujo: Int, texto: String, activo: Boolean = true, o
                 Image(painterResource(dibujo), null, Modifier.size(if (enSeccion) 34.dp else 42.dp))
             }
             Text(nombre, Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
-            cuantos?.let { Pastilla(it, if (it == "0") Tono.NEUTRO else Tono.ATENCION) }
+            cuantos?.let { Pastilla(it, if (it == "0") Tono.NEUTRO else Tono.ACTIVO) }
             Text("›", fontSize = 26.sp, color = MaterialTheme.colorScheme.secondary)
         }
     }
@@ -358,7 +369,7 @@ fun BotonMenu(@DrawableRes dibujo: Int, texto: String, activo: Boolean = true, o
     }
 }
 
-enum class Tono { NEUTRO, BIEN, ATENCION, MAL }
+enum class Tono { NEUTRO, BIEN, ATENCION, MAL, ACTIVO }
 
 /** Una etiqueta redondeada con color suave para un estado o un contador. */
 @Composable
@@ -367,12 +378,16 @@ fun Pastilla(texto: String, tono: Tono) {
     val (fondo, letra) = when (tono) {
         Tono.NEUTRO -> colores.surfaceVariant to colores.onSurfaceVariant
         Tono.BIEN -> colores.primaryContainer to colores.primary
-        Tono.ATENCION -> Color(0xFFFDEFC3) to Color(0xFF6E4A0B)
+        Tono.ATENCION -> Marca.maizSuave to Marca.ocreOscuro
+        Tono.ACTIVO -> colores.tertiary to colores.onTertiary
         Tono.MAL -> colores.errorContainer to colores.onErrorContainer
     }
     Text(
         texto,
-        Modifier.background(fondo, RoundedCornerShape(50)).padding(horizontal = 10.dp, vertical = 3.dp),
+        Modifier
+            .background(fondo, RoundedCornerShape(50))
+            .border(1.dp, if (tono == Tono.ATENCION) bordeDeMaiz() else Color.Transparent, RoundedCornerShape(50))
+            .padding(horizontal = 10.dp, vertical = 3.dp),
         color = letra,
         style = MaterialTheme.typography.labelLarge,
         fontWeight = FontWeight.SemiBold,
@@ -398,15 +413,26 @@ private fun Logo() = Surface(shape = CircleShape, color = MaterialTheme.colorSch
     Image(painterResource(R.drawable.emblema), "Tlaxcalli", Modifier.padding(6.dp).size(160.dp))
 }
 
-/** El número más importante de la pantalla. */
 @Composable
-fun Cifra(nombre: String, valor: String, alerta: Boolean = false) {
+private fun bordeDeMaiz() = MaterialTheme.colorScheme.secondary.copy(alpha = 0.3f)
+
+/**
+ * Un número destacado. Solo uno por pantalla es [principal] (amarillo maíz);
+ * los demás van en el tono suave.
+ */
+@Composable
+fun Cifra(nombre: String, valor: String, alerta: Boolean = false, principal: Boolean = true) {
     val colores = MaterialTheme.colorScheme
     val letra = if (alerta) colores.onErrorContainer else colores.onSecondaryContainer
     Surface(
         shape = Redondeado,
-        color = if (alerta) colores.errorContainer else colores.secondaryContainer,
-        shadowElevation = 2.dp,
+        color = when {
+            alerta -> colores.errorContainer
+            principal -> colores.secondaryContainer
+            else -> Marca.maizSuave
+        },
+        border = if (alerta || principal) null else BorderStroke(1.dp, bordeDeMaiz()),
+        shadowElevation = if (principal) 2.dp else 0.dp,
         modifier = Modifier.fillMaxWidth(),
     ) {
         Column(Modifier.padding(16.dp), horizontalAlignment = Alignment.CenterHorizontally) {
@@ -429,11 +455,11 @@ fun Nota(texto: String) {
 /** Algo que falta hacer; no es un error, así que va en ámbar. */
 @Composable
 fun AvisoSuave(texto: String) {
-    val letra = Color(0xFF6E4A0B)
+    val letra = Marca.ocreOscuro
     Row(
         Modifier
             .fillMaxWidth()
-            .background(Color(0xFFFEF3C7), Redondeado)
+            .background(Marca.maizSuave, Redondeado)
             .border(1.dp, letra.copy(alpha = 0.2f), Redondeado)
             .padding(14.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -453,7 +479,7 @@ fun BotonGrande(
     onClick: () -> Unit,
 ) {
     val colores = MaterialTheme.colorScheme
-    val sobreColor = if ((color?.luminance() ?: 0f) > 0.4f) colores.onTertiary else Color.White
+    val sobreColor = if ((color?.luminance() ?: 0f) > 0.4f) colores.onTertiary else colores.onPrimary
     Button(
         onClick = onClick,
         enabled = activo,
@@ -491,7 +517,7 @@ fun BotonSecundario(
         modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
     ) {
         dibujo?.let { Image(painterResource(it), null, Modifier.padding(end = 10.dp).size(24.dp)) }
-        icono?.let { Icon(it, null, Modifier.padding(end = 10.dp).size(22.dp), tint = MaterialTheme.colorScheme.primary) }
+        icono?.let { Icon(it, null, Modifier.padding(end = 10.dp).size(22.dp), tint = MaterialTheme.colorScheme.secondary) }
         Text(texto, textAlign = TextAlign.Center)
     }
 }
@@ -501,10 +527,28 @@ fun BotonSecundario(
 fun BotonSalida(texto: String, onClick: () -> Unit) {
     Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
         TextButton(onClick = onClick) {
-            Text(texto, color = Color(0xFF9C4A32), fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center)
+            Text(texto, color = Marca.terracota, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center)
         }
     }
 }
+
+/** Una acción secundaria de poco peso, que no ocupa todo el ancho. */
+@Composable
+fun BotonCompacto(texto: String, onClick: () -> Unit) {
+    Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+        TextButton(onClick = onClick) {
+            Text(texto, style = MaterialTheme.typography.labelLarge, textAlign = TextAlign.Center)
+        }
+    }
+}
+
+/** Los chips marcados van en verde suave, con letra verde. */
+@Composable
+fun coloresDeChip() = FilterChipDefaults.filterChipColors(
+    containerColor = MaterialTheme.colorScheme.surface,
+    selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
+    selectedLabelColor = MaterialTheme.colorScheme.primary,
+)
 
 /** Elegir una entre pocas opciones. Tocar la que ya está marcada no hace nada. */
 @OptIn(ExperimentalLayoutApi::class)
@@ -518,11 +562,7 @@ fun <T> Opciones(opciones: List<T>, elegida: T?, texto: (T) -> String, elegir: (
                 onClick = { if (!marcada) elegir(opcion) },
                 label = { Text(if (marcada) "✓ ${texto(opcion)}" else texto(opcion), Modifier.padding(vertical = 8.dp)) },
                 shape = RoundedCornerShape(12.dp),
-                colors = FilterChipDefaults.filterChipColors(
-                    containerColor = MaterialTheme.colorScheme.surface,
-                    selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
-                    selectedLabelColor = MaterialTheme.colorScheme.primary,
-                ),
+                colors = coloresDeChip(),
                 border = BorderStroke(
                     if (marcada) 1.5.dp else 1.dp,
                     if (marcada) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant,

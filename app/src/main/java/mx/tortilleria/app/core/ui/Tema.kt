@@ -7,6 +7,18 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.colorResource
 import mx.tortilleria.app.R
 
+/** Los tonos de la marca que no tienen lugar propio en el esquema de Material. */
+object Marca {
+    /** Fondo de los datos destacados que no son el principal de la pantalla, y de los avisos suaves. */
+    val maizSuave: Color @Composable get() = colorResource(R.color.maiz_suave)
+
+    /** Letra e íconos sobre [maizSuave] en los avisos. */
+    val ocreOscuro: Color @Composable get() = colorResource(R.color.ocre_oscuro)
+
+    /** Salir, borrar o dar de baja. */
+    val terracota: Color @Composable get() = colorResource(R.color.terracota)
+}
+
 /** Identidad de Tlaxcalli: verde jade, amarillo maíz y ocre sobre crema (los valores, en colors.xml). */
 @Composable
 fun TemaTortilleria(contenido: @Composable () -> Unit) {
@@ -40,7 +52,7 @@ fun TemaTortilleria(contenido: @Composable () -> Unit) {
         surfaceContainerHigh = superficie,
         surfaceContainerHighest = superficie,
         // Neutro: el ocre se queda para acentos, así un campo no parece botón.
-        outline = Color(0xFFCBC2B1),
+        outline = colorResource(R.color.borde_campo),
         outlineVariant = colorResource(R.color.borde_sutil),
         error = colorResource(R.color.rojo_error),
         errorContainer = colorResource(R.color.rojo_suave),

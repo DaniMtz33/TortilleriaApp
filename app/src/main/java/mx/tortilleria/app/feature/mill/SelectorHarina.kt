@@ -58,7 +58,7 @@ private fun Simbolo(tipo: TipoHarina) {
     Box(Modifier.size(44.dp).background(Color(tipo.color), CircleShape), contentAlignment = Alignment.Center) {
         val palabras = tipo.nombre.split(" ").filter { it.isNotBlank() }
         val iniciales = if (palabras.size > 1) "${palabras[0].first()}${palabras[1].first()}" else tipo.nombre.take(2)
-        Text(iniciales.uppercase(), color = Color.White, fontWeight = FontWeight.Bold)
+        Text(iniciales.uppercase(), color = MaterialTheme.colorScheme.onPrimary, fontWeight = FontWeight.Bold)
     }
 }
 

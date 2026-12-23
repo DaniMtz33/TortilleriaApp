@@ -33,7 +33,6 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.painterResource
@@ -81,7 +80,7 @@ fun PantallaBienvenida(detalle: String, titulo: String = "Tlaxcalli", opciones: 
                 Modifier.fillMaxWidth().padding(top = barra + 72.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
-                Surface(shape = CircleShape, color = Color.White, shadowElevation = 6.dp) {
+                Surface(shape = CircleShape, color = colores.surface, shadowElevation = 6.dp) {
                     Image(painterResource(R.drawable.emblema), "Tlaxcalli", Modifier.padding(10.dp).size(196.dp))
                 }
                 Text(
@@ -139,7 +138,7 @@ fun BotonEntrada(
                 contentAlignment = Alignment.Center,
             ) {
                 dibujo?.let { Image(painterResource(it), null, Modifier.size(40.dp)) }
-                icono?.let { Icon(it, null, Modifier.size(26.dp), tint = colores.primary) }
+                icono?.let { Icon(it, null, Modifier.size(26.dp), tint = colores.secondary) }
             }
             Text(
                 texto,

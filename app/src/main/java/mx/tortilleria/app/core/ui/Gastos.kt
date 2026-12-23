@@ -1,5 +1,6 @@
 package mx.tortilleria.app.core.ui
 
+import mx.tortilleria.app.R
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.foundation.layout.size
 import androidx.compose.ui.res.painterResource
@@ -112,6 +113,10 @@ fun FormularioGasto(
         nota = ""
     }
 }
+
+@Composable
+fun SinGastosHoy() =
+    EstadoVacio(R.drawable.ic_gastos, "Sin gastos anotados hoy.", "Los que guardes aparecerán aquí.", completo = false)
 
 /** Un gasto con lo que se le haya anexado. */
 @Composable

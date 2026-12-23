@@ -1,5 +1,7 @@
 package mx.tortilleria.app.feature.owner
 
+import mx.tortilleria.app.core.ui.SinGastosHoy
+import mx.tortilleria.app.core.ui.coloresDeChip
 import mx.tortilleria.app.feature.branch.RutasPorRepartidor
 import mx.tortilleria.app.core.ui.CampoConBoton
 import mx.tortilleria.app.core.ui.Opciones
@@ -41,7 +43,6 @@ import mx.tortilleria.app.core.modelo.EstadoPago
 import mx.tortilleria.app.core.modelo.FormaPago
 import mx.tortilleria.app.core.ui.Aviso
 import mx.tortilleria.app.core.ui.BotonGrande
-import mx.tortilleria.app.core.ui.colorDeCobro
 import mx.tortilleria.app.core.ui.BotonSecundario
 import mx.tortilleria.app.core.ui.CampoNumero
 import mx.tortilleria.app.core.ui.Dato
@@ -150,7 +151,7 @@ fun PagosPorVerificar(vm: PrototipoViewModel, atras: () -> Unit) {
                 }
                 Dato("Estado", pago.estado.texto)
                 if (pago.estado == EstadoPago.POR_VERIFICAR) {
-                    BotonGrande("Confirmar que llegó", color = colorDeCobro) { vm.revisarPago(pago.id, EstadoPago.CONFIRMADO) }
+                    BotonGrande("Confirmar que llegó") { vm.revisarPago(pago.id, EstadoPago.CONFIRMADO) }
                     BotonSecundario("Rechazar") { vm.revisarPago(pago.id, EstadoPago.RECHAZADO) }
                 }
             }
@@ -202,20 +203,26 @@ fun GastosDelDueno(vm: PrototipoViewModel, atras: () -> Unit) {
     Pantalla("Registrar gasto", atras) {
         Text("¿De dónde salió el dinero?")
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            FilterChip(selected = !deCaja, onClick = { deCaja = false }, label = { Text("Aparte") })
+            FilterChip(
+                selected = !deCaja,
+                onClick = { deCaja = false },
+                label = { Text("Aparte") },
+                colors = coloresDeChip(),
+            )
             FilterChip(
                 selected = deCaja,
                 enabled = e.corte == null,
                 onClick = { deCaja = true },
                 label = { Text("De la caja de hoy") },
+                colors = coloresDeChip(),
             )
         }
         FormularioGasto(CategoriaGasto.entries) { categoria, centavos, nota ->
             vm.gastar(categoria, centavos, nota, QuienGasta.DUENO, deCaja && e.corte == null)
         }
-        e.gastos.filter { !it.anterior && it.quien == QuienGasta.DUENO }.asReversed().forEach {
-            RenglonGasto(it)
-        }
+        val anotados = e.gastos.filter { !it.anterior && it.quien == QuienGasta.DUENO }.asReversed()
+        if (anotados.isEmpty()) SinGastosHoy()
+        anotados.forEach { RenglonGasto(it) }
     }
 }
 
@@ -234,7 +241,12 @@ fun ResumenDelMes(gastos: List<Gasto>, atras: () -> Unit) {
     Pantalla("Gastos del mes", atras) {
         Cifra("Gastos de $nombre", pesos(categorias.sumOf { it.second }))
         if (categorias.isEmpty()) {
-            Text("Todavía no hay gastos este mes.")
+            EstadoVacio(
+                R.drawable.ic_gastos_mes,
+                "Todavía no hay gastos este mes.",
+                "Aquí verás en qué se fue el dinero.",
+                completo = false,
+            )
         } else {
             Tarjeta("En qué se fue") {
                 GraficaBarras(categorias.map { (c, total) -> c.texto to total }, categorias.map { (c, _) -> c.dibujo })

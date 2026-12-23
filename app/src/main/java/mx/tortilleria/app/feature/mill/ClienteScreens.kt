@@ -30,7 +30,7 @@ fun MiCuenta(vm: MolinoViewModel, id: Int, atras: () -> Unit) {
         val hoy = entregas.filter { !it.anterior }
         Tarjeta("Hoy te dejaron") {
             val masa = hoy.sumOf { it.gramos }
-            Cifra("Bultos de masa", if (masa == 0L) "0" else bultos(masa))
+            Cifra("Bultos de masa", if (masa == 0L) "0" else bultos(masa), principal = false)
             hoy.flatMap { it.harina }.groupBy { it.nombre }.forEach { (nombre, dejadas) ->
                 Dato("Harina $nombre", "${dejadas.sumOf { it.bultos }} bultos")
             }

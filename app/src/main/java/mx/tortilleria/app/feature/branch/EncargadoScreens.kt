@@ -1,5 +1,7 @@
 package mx.tortilleria.app.feature.branch
 
+import mx.tortilleria.app.core.ui.EstadoVacio
+import mx.tortilleria.app.core.ui.SinGastosHoy
 import mx.tortilleria.app.core.ui.Opciones
 import mx.tortilleria.app.core.datos.Estado
 import mx.tortilleria.app.core.ui.Nota
@@ -86,7 +88,7 @@ private fun ProduccionYCorte(vm: PrototipoViewModel) {
                 Dato("${insumo.nombre}: usaste ${kilos(uso.consumoG)}", kilos(uso.tortillaG))
             }
         }
-        Cifra("Total de tortilla", kilos(e.producidoG))
+        Cifra("Total de tortilla", kilos(e.producidoG), principal = e.corte == null)
 
         val corte = e.corte
         if (corte != null) {
@@ -239,6 +241,9 @@ fun Carga(vm: PrototipoViewModel, atras: () -> Unit) {
         } else {
             Text("La ruta o el corte ya se cerraron.")
         }
+        if (e.viajes.isEmpty()) {
+            EstadoVacio(R.drawable.ic_carga, "Todavía no hay cargas hoy.", "Las que anotes aparecerán aquí.", completo = false)
+        }
         e.viajes.asReversed().forEach { ViajeAnotado(vm, it) }
     }
 }
@@ -307,9 +312,9 @@ fun Gastos(vm: PrototipoViewModel, atras: () -> Unit) {
                 vm.gastar(categoria, centavos, nota, QuienGasta.ENCARGADO)
             }
         }
-        e.gastos.filter { !it.anterior && it.quien == QuienGasta.ENCARGADO }.asReversed().forEach {
-            RenglonGasto(it)
-        }
+        val anotados = e.gastos.filter { !it.anterior && it.quien == QuienGasta.ENCARGADO }.asReversed()
+        if (anotados.isEmpty()) SinGastosHoy()
+        anotados.forEach { RenglonGasto(it) }
     }
 }
 

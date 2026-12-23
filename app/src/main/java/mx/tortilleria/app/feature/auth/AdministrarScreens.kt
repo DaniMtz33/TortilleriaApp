@@ -1,8 +1,9 @@
 package mx.tortilleria.app.feature.auth
 
+import androidx.compose.material3.MaterialTheme
+import mx.tortilleria.app.core.ui.BotonCompacto
 import mx.tortilleria.app.core.ui.IconoCompartir
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.graphics.Color
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.background
@@ -82,7 +83,7 @@ fun Personal(acceso: AccesoViewModel, negocio: Negocio, clientes: List<Pair<Int,
                     }
                     else -> Text("Activo.")
                 }
-                BotonSecundario("Nuevo código (cambió de teléfono o olvidó su PIN)") {
+                BotonCompacto("Nuevo código (cambió de teléfono o olvidó su PIN)") {
                     acceso.renovarCodigo(persona.id)
                 }
                 if (persona.activa) BotonSalida("Dar de baja") { acceso.darDeBaja(persona.id) }
@@ -183,7 +184,7 @@ fun VerQr(
             Tarjeta("Editar datos") {
                 CampoTexto("Nombre", nombre) { nombre = it }
                 CampoNumero("Teléfono", telefono) { telefono = it }
-                Box(Modifier.fillMaxWidth().background(Color(0xFFF3F6F4), RoundedCornerShape(12.dp)).padding(12.dp)) {
+                Box(Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.background, RoundedCornerShape(12.dp)).padding(12.dp)) {
                     Nota("La estampa ya impresa sigue sirviendo; imprime otra si quieres el nombre nuevo.")
                 }
                 BotonGrande(

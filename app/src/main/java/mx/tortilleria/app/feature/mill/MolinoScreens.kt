@@ -1,5 +1,7 @@
 package mx.tortilleria.app.feature.mill
 
+import mx.tortilleria.app.core.ui.EstadoVacio
+import mx.tortilleria.app.core.ui.SinGastosHoy
 import mx.tortilleria.app.core.ui.CampoConBoton
 import mx.tortilleria.app.core.ui.Nota
 import mx.tortilleria.app.core.ui.Tono
@@ -136,7 +138,7 @@ private fun ProduccionYCorte(vm: MolinoViewModel) {
         val consumo = e.maiz.consumoG
         if (consumo == null) Dato("Maíz", "Falta contar")
         else Dato("Maíz que usaste", bultos(consumo))
-        Cifra("Masa producida", kilos(e.masaG))
+        Cifra("Masa producida", kilos(e.masaG), principal = e.corte == null)
         e.cargas.forEach { Dato("Salida de las ${it.hora}", bultos(it.gramos)) }
         Dato("Salió a reparto", bultos(e.cargadaG))
         Dato("Dejada en tortillerías", bultos(e.dejadaG))
@@ -238,7 +240,7 @@ private fun Harina(vm: MolinoViewModel, atras: () -> Unit) {
                     }
                 }
                 if (contado != null) {
-                    Cifra("Te sobró", "$contado bultos")
+                    Cifra("Te sobró", "$contado bultos", principal = e.harinaMostrador.isEmpty())
                     Text("Ya lo guardaste hoy. El sobrante solo se guarda una vez al día.")
                     return@Tarjeta
                 }
@@ -273,7 +275,9 @@ private fun Harina(vm: MolinoViewModel, atras: () -> Unit) {
 private fun Gastos(vm: MolinoViewModel, quien: QuienGasta, categorias: List<CategoriaGasto>, atras: () -> Unit) {
     Pantalla("Gastos", atras) {
         FormularioGasto(categorias) { categoria, centavos, detalle -> vm.gastar(categoria, centavos, detalle, quien) }
-        vm.estado.gastos.filter { !it.anterior && it.quien == quien }.asReversed().forEach { RenglonGasto(it) }
+        val anotados = vm.estado.gastos.filter { !it.anterior && it.quien == quien }.asReversed()
+        if (anotados.isEmpty()) SinGastosHoy()
+        anotados.forEach { RenglonGasto(it) }
     }
 }
 
@@ -329,6 +333,9 @@ private fun Carga(vm: MolinoViewModel, atras: () -> Unit) {
             vm.cargar(gramos!!, leidas!!)
             atras()
         }
+        if (e.cargas.isEmpty()) {
+            EstadoVacio(R.drawable.ic_carga, "Todavía no hay salidas hoy.", "Las que registres aparecerán aquí.", completo = false)
+        }
         e.cargas.asReversed().forEach {
             Dato("Salida de las ${it.hora}", "${bultos(it.gramos)} · harina: ${e.nombrar(it.harina)}")
         }
@@ -342,7 +349,11 @@ private fun EscanearTortilleria(vm: MolinoViewModel, elegir: (Int) -> Unit, atra
         return
     }
     Pantalla("Escanear tortillería", atras) {
-        Text("En la app real se escanea el QR. Aquí, toca la tortillería.")
+        if (vm.estado.clientes.isEmpty()) {
+            EstadoVacio(R.drawable.ic_tortilleria, "Todavía no hay tortillerías.", "El dueño las da de alta.")
+        } else {
+            Text("En la app real se escanea el QR. Aquí, toca la tortillería.")
+        }
         vm.estado.clientes.forEach { cliente -> BotonMenu(R.drawable.ic_tortilleria, cliente.nombre) { elegir(cliente.id) } }
     }
 }
@@ -537,7 +548,11 @@ private fun Alta(vm: MolinoViewModel, abrir: (Int) -> Unit, atras: () -> Unit) {
     var telefono by rememberSaveable { mutableStateOf("") }
     var precio by rememberSaveable { mutableStateOf("") }
     Pantalla("Tortillerías", atras) {
-        Text("Toca una tortillería para cambiar sus precios.")
+        if (vm.estado.clientes.isEmpty()) {
+            EstadoVacio(R.drawable.ic_tortilleria, "Todavía no hay tortillerías.", "Da de alta la primera aquí abajo.", completo = false)
+        } else {
+            Text("Toca una tortillería para cambiar sus precios.")
+        }
         vm.estado.clientes.forEach { cliente -> BotonMenu(R.drawable.ic_tortilleria, cliente.nombre) { abrir(cliente.id) } }
         Tarjeta("Dar de alta") {
             CampoTexto("Nombre", nombre) { nombre = it }

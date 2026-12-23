@@ -1,5 +1,6 @@
 package mx.tortilleria.app.feature.delivery
 
+import mx.tortilleria.app.core.ui.SinGastosHoy
 import mx.tortilleria.app.core.ui.Nota
 import mx.tortilleria.app.core.ui.AvisoSuave
 import mx.tortilleria.app.core.ui.Tono
@@ -105,7 +106,11 @@ fun EscanearTienda(vm: PrototipoViewModel, elegir: (Int) -> Unit, atras: () -> U
         return
     }
     Pantalla("Escanear tienda", atras) {
-        Text("Simulado: toca la tienda como si escanearas su calcomanía.")
+        if (vm.estado.tiendas.isEmpty()) {
+            EstadoVacio(R.drawable.ic_tienda, "Todavía no hay tiendas.", "El dueño las da de alta.")
+        } else {
+            Text("Simulado: toca la tienda como si escanearas su calcomanía.")
+        }
         vm.estado.tiendas.forEach { tienda -> BotonMenu(R.drawable.ic_tienda, tienda.nombre) { elegir(tienda.id) } }
     }
 }
@@ -213,9 +218,9 @@ fun GastosDeRuta(vm: PrototipoViewModel, atras: () -> Unit) {
         } else {
             Text("La ruta ya se cerró.")
         }
-        e.gastos.filter { !it.anterior && it.quien == QuienGasta.REPARTIDOR }.asReversed().forEach {
-            RenglonGasto(it)
-        }
+        val anotados = e.gastos.filter { !it.anterior && it.quien == QuienGasta.REPARTIDOR }.asReversed()
+        if (anotados.isEmpty()) SinGastosHoy()
+        anotados.forEach { RenglonGasto(it) }
     }
 }
 
