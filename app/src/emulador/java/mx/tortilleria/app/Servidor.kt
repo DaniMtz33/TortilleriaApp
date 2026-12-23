@@ -169,18 +169,26 @@ class Servidor private constructor(private val contexto: Context) {
     }
 
     /** Devuelve el id del negocio; lo crea la primera vez. Con [nombre] se crea la cuenta. */
-    suspend fun entrarDueno(negocio: Negocio, correo: String, clave: String, nombre: String?): String {
-        if (nombre != null) {
+    suspend fun entrarDueno(
+        negocio: Negocio,
+        correo: String,
+        clave: String,
+        nombre: String?,
+        activacion: String = "",
+    ): String {
+        // Si el código salió mal al primer intento, la cuenta ya existe: no se vuelve a crear.
+        val yaCreada = auth.currentUser?.email.equals(correo, ignoreCase = true)
+        if (nombre != null && !yaCreada) {
             auth.createUserWithEmailAndPassword(correo, clave).esperar()
-            guardarNombreDueno(nombre)
         } else {
             auth.signInWithEmailAndPassword(correo, clave).esperar()
         }
-        return abrirNegocio(negocio)
+        if (nombre != null) guardarNombreDueno(nombre)
+        return abrirNegocio(negocio, activacion)
     }
 
     /** El mismo correo puede tener tortillería y molino. */
-    suspend fun abrirNegocio(negocio: Negocio): String {
+    suspend fun abrirNegocio(negocio: Negocio, activacion: String = ""): String {
         val uid = auth.currentUser!!.uid
         val prefijo = if (negocio == Negocio.MOLINO) "molino" else "tort"
         val id = "$prefijo-$uid"
@@ -193,9 +201,38 @@ class Servidor private constructor(private val contexto: Context) {
             if (e.code != FirebaseFirestoreException.Code.PERMISSION_DENIED) throw e
             null
         }
-        if (actual == null) doc.set(mapOf("ownerUid" to uid, "nombre" to negocio.texto)).esperar()
+        if (actual == null) {
+            autorizar(activacion)
+            doc.set(mapOf("ownerUid" to uid, "nombre" to negocio.texto)).esperar()
+        }
         recordarNombre(negocio, actual?.getString("nombre"))
         return id
+    }
+
+    /** Para abrir un negocio nuevo hace falta un código de activación, una sola vez. */
+    private suspend fun autorizar(codigo: String) {
+        val datos = llamar("activarDueno", mapOf("codigo" to codigo))
+        if (datos["entro"] == true) return
+        val minutos = (datos["minutos"] as? Number)?.toInt()
+        throw FaltaActivacion(
+            when {
+                minutos != null -> "Demasiados intentos. Espera $minutos minutos."
+                codigo.isBlank() -> "Escribe tu código de activación."
+                else -> "Ese código de activación no sirve."
+            },
+        )
+    }
+
+    /** El nombre de quien fue invitado, para que confirme que el código es suyo. */
+    suspend fun verInvitacion(codigo: String): Pair<String?, String> {
+        val datos = llamar("verInvitacion", mapOf("codigo" to codigo))
+        if (datos["entro"] == true) return datos["nombre"] as String to ""
+        val minutos = (datos["minutos"] as? Number)?.toInt()
+        return null to if (minutos != null) {
+            "Demasiados intentos. Espera $minutos minutos."
+        } else {
+            "Ese código no sirve o ya venció. Pide uno nuevo al dueño."
+        }
     }
 
     /** El nombre genérico con el que se crea cuenta como "sin nombre". */
@@ -371,3 +408,5 @@ class Servidor private constructor(private val contexto: Context) {
         fun de(contexto: Context) = unico ?: Servidor(contexto.applicationContext).also { unico = it }
     }
 }
+
+class FaltaActivacion(mensaje: String) : Exception(mensaje)

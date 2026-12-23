@@ -23,7 +23,9 @@ service cloud.firestore {
       function positivo(n) { return n is int && n > 0; }
 
       allow get: if esDueno() || es(['encargado', 'repartidor', 'tienda']);
+      // Solo abre negocios quien el administrador del servicio autorizó (código de activación).
       allow create: if sesion() && !('negocio' in request.auth.token)
+        && exists(/databases/$(database)/documents/owners/$(uid()))
         && datos().ownerUid == uid() && datos().keys().hasOnly(['ownerUid', 'nombre']);
       // El plan y el estado de pago los cambia el administrador del servicio.
       allow update: if esDueno() && cambiaSolo(['nombre']);

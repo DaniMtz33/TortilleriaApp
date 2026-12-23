@@ -2,6 +2,7 @@
 //   firebase emulators:exec --only auth,firestore,functions --project demo-tortilleria "node --test firestore-tests/funciones.test.mjs"
 import { test, before } from 'node:test';
 import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
 
 const PROYECTO = 'demo-tortilleria';
 const FIRESTORE = `http://${process.env.FIRESTORE_EMULATOR_HOST ?? '127.0.0.1:8080'}`;
@@ -38,6 +39,8 @@ before(async () => {
   const d = await nuevo(`dueno-${Date.now()}@prueba.test`);
   dueno = d.idToken;
   extrano = (await nuevo(`otro-${Date.now()}@prueba.test`)).idToken;
+  // Autorizado como lo haría la función, sin pasar por las reglas.
+  await json(`${FIRESTORE}/v1/${BASE}/owners?documentId=${d.localId}`, { fields: {} }, 'owner');
   const alta = await json(`${FIRESTORE}/v1/${BASE}/businesses?documentId=uno`,
     { fields: { ownerUid: { stringValue: d.localId }, nombre: { stringValue: 'Uno' } } }, dueno);
   assert.equal(alta.estado, 200);
@@ -119,6 +122,31 @@ test('el corte lo calcula el servidor con la carga y la ruta, y una sola vez', a
   // 100 - 40 + 3 - 5 = 58 kg a $22 = $1,276; más $500 de fondo y $300 de ruta, menos $10 de gastos.
   assert.equal(datos.fields.mostradorG.integerValue, '58000');
   assert.equal(datos.fields.esperado.integerValue, String(127600 + 50000 + 30000 - 1000));
+});
+
+test('abrir un negocio pide un código de activación que sirve una vez (RF-01)', async () => {
+  const nuevo = async () => (await cuentaAuth('signUp', { email: `n${Math.random()}@prueba.test`, password: 'solo-para-pruebas' })).datos;
+  const [ana, beto] = [await nuevo(), await nuevo()];
+  const abrir = async (p) => (await json(`${FIRESTORE}/v1/${BASE}/businesses?documentId=tort-${p.localId}`,
+    { fields: { ownerUid: { stringValue: p.localId }, nombre: { stringValue: 'T' } } }, p.idToken)).estado;
+
+  assert.equal(await abrir(ana), 403);
+  assert.equal((await llamar('activarDueno', { codigo: '' }, ana.idToken)).falta, true);
+  await json(`${FIRESTORE}/v1/${BASE}/activaciones?documentId=ABC123`, { fields: {} }, 'owner');
+  assert.equal((await llamar('activarDueno', { codigo: 'abc-123' }, ana.idToken)).entro, true);
+  assert.equal(await abrir(ana), 200);
+  assert.equal((await llamar('activarDueno', { codigo: 'ABC123' }, beto.idToken)).entro, false);
+  assert.equal(await abrir(beto), 403);
+});
+
+test('el código dice de quién es y vence (RF-02)', async () => {
+  const { codigo } = await invitar();
+  assert.equal((await llamar('verInvitacion', { codigo })).nombre, 'Beto');
+  const huella = createHash('sha256').update(codigo).digest('hex');
+  await json(`${FIRESTORE}/v1/${BASE}/invitations/${huella}?updateMask.fieldPaths=vence`,
+    { fields: { vence: { integerValue: '1' } } }, 'owner', 'PATCH');
+  assert.equal((await llamar('verInvitacion', { codigo })).entro, false);
+  assert.equal((await llamar('canjearInvitacion', { codigo, pin: '739104' })).entro, false);
 });
 
 // Va al final: deja bloqueada esta dirección.

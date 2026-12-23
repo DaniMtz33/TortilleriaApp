@@ -177,6 +177,7 @@ private class Pedido(private val lanzar: (suspend () -> Unit) -> Unit) {
     }
 
     private fun enPalabras(e: Exception) = when {
+        e is FaltaActivacion -> e.message.orEmpty()
         e is FirebaseNetworkException -> "No hay conexión con el servidor."
         e is FirebaseFunctionsException && e.code == FirebaseFunctionsException.Code.UNAVAILABLE ->
             "No hay conexión con el servidor."
@@ -349,8 +350,27 @@ private fun Acceso(
             var codigo by rememberSaveable { mutableStateOf("") }
             var pin by remember { mutableStateOf("") }
             var otra by remember { mutableStateOf("") }
+            var quien by rememberSaveable { mutableStateOf("") }
+            var noSirve by remember { mutableStateOf("") }
             Tarjeta(null) {
-                CampoTexto("Código que te dio el dueño", codigo) { codigo = it.uppercase().take(8) }
+                CampoTexto("Código que te dio el dueño", codigo) {
+                    codigo = it.uppercase().take(8)
+                    quien = ""
+                    noSirve = ""
+                }
+                if (quien.isEmpty()) {
+                    if (noSirve.isNotEmpty()) Aviso(noSirve)
+                    if (red.error.isNotEmpty()) Aviso(red.error)
+                    BotonGrande("Continuar", activo = codigo.length == 8 && !red.ocupado) {
+                        red.hacer {
+                            val (nombre, motivo) = servidor.verInvitacion(codigo)
+                            quien = nombre.orEmpty()
+                            noSirve = motivo
+                        }
+                    }
+                    return@Tarjeta
+                }
+                Text("¿Eres $quien? Si no, revisa el código.")
                 CampoClave("Crea tu PIN de $DIGITOS_PIN números", pin, true) { pin = it }
                 CampoClave("Repite tu PIN", otra, true) { otra = it }
                 if (pin.length == DIGITOS_PIN && !pinValido(pin)) Aviso("Ese PIN es muy fácil de adivinar.")
@@ -419,6 +439,9 @@ private fun EntradaDueno(
     var ambos by rememberSaveable { mutableStateOf(false) }
     var tortilleria by rememberSaveable { mutableStateOf("") }
     var delMolino by rememberSaveable { mutableStateOf("") }
+    var activacion by rememberSaveable { mutableStateOf("") }
+    // También se pide al entrar si la cuenta se creó pero todavía no tiene negocio.
+    var falta by rememberSaveable { mutableStateOf(false) }
     Pantalla(if (nueva) "Crear cuenta" else "Soy el dueño", atras) {
         Tarjeta(null) {
             if (nueva) {
@@ -444,10 +467,16 @@ private fun EntradaDueno(
             val conNombre = !nueva || elegidos.all { (if (it == Negocio.MOLINO) delMolino else tortilleria).isNotBlank() }
             CampoTexto("Correo", correo) { correo = it.trim() }
             CampoClave("Contraseña (8 o más)", clave, false) { clave = it }
+            if (nueva || falta) CampoTexto("Código de activación", activacion) { activacion = it.uppercase() }
             if (red.error.isNotEmpty()) Aviso(red.error)
             val listo = "@" in correo && clave.length >= 8 && !red.ocupado && conNombre
             fun entrar() = red.hacer {
-                val id = servidor.entrarDueno(negocio, correo, clave, nombre)
+                val id = try {
+                    servidor.entrarDueno(negocio, correo, clave, nombre, activacion)
+                } catch (e: FaltaActivacion) {
+                    falta = true
+                    throw e
+                }
                 if (nueva) {
                     elegidos.forEach {
                         val suyo = if (it == negocio) id else servidor.abrirNegocio(it)
@@ -458,7 +487,7 @@ private fun EntradaDueno(
                 dentro(id, Cuenta(0, negocio, Rol.DUENO, servidor.nombreDueno()))
             }
             if (nueva) {
-                BotonGrande("Crear mi cuenta", activo = listo && nombre != null) { entrar() }
+                BotonGrande("Crear mi cuenta", activo = listo && nombre != null && activacion.isNotBlank()) { entrar() }
                 BotonSecundario("Ya tengo cuenta") { nueva = false }
             } else {
                 BotonGrande("Entrar", activo = listo) { entrar() }

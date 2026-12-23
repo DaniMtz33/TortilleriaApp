@@ -4,7 +4,7 @@
  */
 import { initializeApp } from 'firebase-admin/app';
 import { getAuth } from 'firebase-admin/auth';
-import { FieldValue, getFirestore } from 'firebase-admin/firestore';
+import { DocumentSnapshot, FieldValue, getFirestore } from 'firebase-admin/firestore';
 import { setGlobalOptions } from 'firebase-functions/v2';
 import { CallableRequest, HttpsError, onCall } from 'firebase-functions/v2/https';
 import { CASTIGO_MS, INTENTOS, codigoNuevo, guardarPin, huellaDe, pinCorrecto, pinValido } from './pin.js';
@@ -15,6 +15,8 @@ setGlobalOptions({ maxInstances: 5 });
 
 const db = () => getFirestore();
 const ROLES = ['encargado', 'repartidor', 'tienda'];
+/** Lo que dura sin usarse un código de invitación. */
+const VIGENCIA_MS = 7 * 24 * 60 * 60_000;
 
 /** Texto corto y sin diagonales, para que sirva como parte de una ruta. */
 function texto(valor: unknown, campo: string, maximo = 80): string {
@@ -36,7 +38,7 @@ const credencial = (negocio: string, uid: string) => db().doc(`businesses/${nego
 
 async function invitacionPara(negocio: string, uid: string) {
   const codigo = codigoNuevo();
-  await db().doc(`invitations/${huellaDe(codigo)}`).set({ negocio, uid });
+  await db().doc(`invitations/${huellaDe(codigo)}`).set({ negocio, uid, vence: Date.now() + VIGENCIA_MS });
   return codigo;
 }
 
@@ -110,6 +112,72 @@ async function responder(resultado: Resultado, negocio: string, uid: string) {
   return { ...resultado, negocio, uid, token: await getAuth().createCustomToken(uid, { negocio }) };
 }
 
+/** Las invitaciones de antes no traen fecha y siguen sirviendo. */
+const vigente = (inv: DocumentSnapshot, ahora: number) => inv.exists && !(ahora > (inv.get('vence') ?? Infinity));
+
+/** Dice de quién es un código, para preguntar "¿Eres Ana?" antes de gastarlo. */
+export const verInvitacion = onCall(async (pedido) => {
+  const codigo = texto(pedido.data?.codigo, 'código').toUpperCase();
+  const invitacion = db().doc(`invitations/${huellaDe(codigo)}`);
+  const intentos = db().doc(`attempts/${huellaDe(pedido.rawRequest.ip ?? 'sin-ip')}`);
+  return db().runTransaction(async (tx) => {
+    const [previos, inv] = await Promise.all([tx.get(intentos), tx.get(invitacion)]);
+    const ahora = Date.now();
+    const hasta = previos.get('bloqueadoHasta') ?? 0;
+    if (ahora < hasta) return { entro: false, minutos: minutos(hasta, ahora) };
+    if (!vigente(inv, ahora)) {
+      const falla = castigo(previos.get('fallos') ?? 0);
+      tx.set(intentos, falla.cambios);
+      return falla.resultado;
+    }
+    const persona = await tx.get(usuario(inv.get('negocio'), inv.get('uid')));
+    return { entro: true, nombre: (persona.get('nombre') ?? '') as string };
+  });
+});
+
+/**
+ * Autoriza a una cuenta de dueño a abrir negocios. El código lo crea a mano quien administra el
+ * servicio (colección activaciones, el código es el nombre del documento) y sirve una sola vez.
+ * Quien ya tenía un negocio queda autorizado sin código.
+ */
+export const activarDueno = onCall(async (pedido) => {
+  if (!pedido.auth || pedido.auth.token.negocio) {
+    throw new HttpsError('permission-denied', 'Entra con tu correo y contraseña.');
+  }
+  const uid = pedido.auth.uid;
+  const codigo = String(pedido.data?.codigo ?? '').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 40);
+  const autorizado = db().doc(`owners/${uid}`);
+  const intentos = db().doc(`attempts/${huellaDe(`dueno-${uid}`)}`);
+  return db().runTransaction(async (tx) => {
+    const [ya, tortilleria, molino, previos] = await Promise.all([
+      tx.get(autorizado),
+      tx.get(db().doc(`businesses/tort-${uid}`)),
+      tx.get(db().doc(`businesses/molino-${uid}`)),
+      tx.get(intentos),
+    ]);
+    if (ya.exists) return { entro: true };
+    if (tortilleria.exists || molino.exists) {
+      tx.set(autorizado, { desde: FieldValue.serverTimestamp() });
+      return { entro: true };
+    }
+    if (!codigo) return { entro: false, falta: true };
+    const ahora = Date.now();
+    const hasta = previos.get('bloqueadoHasta') ?? 0;
+    if (ahora < hasta) return { entro: false, minutos: minutos(hasta, ahora) };
+    const activacion = db().doc(`activaciones/${codigo}`);
+    const guardada = await tx.get(activacion);
+    if (!guardada.exists || guardada.get('usadoPor')) {
+      const falla = castigo(previos.get('fallos') ?? 0);
+      tx.set(intentos, falla.cambios);
+      return falla.resultado;
+    }
+    tx.update(activacion, { usadoPor: pedido.auth!.token.email ?? uid, usadoEl: FieldValue.serverTimestamp() });
+    tx.set(autorizado, { codigo, desde: FieldValue.serverTimestamp() });
+    tx.delete(intentos);
+    return { entro: true };
+  });
+});
+
 export const canjearInvitacion = onCall(async (pedido) => {
   const codigo = texto(pedido.data?.codigo, 'código').toUpperCase();
   const pin = pedido.data?.pin;
@@ -125,7 +193,7 @@ export const canjearInvitacion = onCall(async (pedido) => {
     if (ahora < hasta) {
       return { resultado: { entro: false, minutos: minutos(hasta, ahora) } as Resultado, negocio: '', uid: '' };
     }
-    if (!inv.exists) {
+    if (!vigente(inv, ahora)) {
       const falla = castigo(previos.get('fallos') ?? 0);
       tx.set(intentos, falla.cambios);
       return { resultado: falla.resultado, negocio: '', uid: '' };
