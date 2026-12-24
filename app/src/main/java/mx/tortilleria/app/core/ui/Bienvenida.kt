@@ -40,6 +40,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import mx.tortilleria.app.BuildConfig
 import mx.tortilleria.app.R
 
 /**
@@ -104,8 +105,17 @@ fun PantallaBienvenida(detalle: String, titulo: String = "Tlaxcalli", opciones: 
             Column(
                 Modifier.fillMaxWidth().padding(vertical = 24.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
-                content = opciones,
-            )
+            ) {
+                opciones()
+                // Para saber qué versión trae un teléfono cuando algo falla.
+                Text(
+                    "Versión ${BuildConfig.VERSION_NAME}",
+                    Modifier.fillMaxWidth(),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = colores.onSurfaceVariant,
+                    textAlign = TextAlign.Center,
+                )
+            }
         }
     }
 }

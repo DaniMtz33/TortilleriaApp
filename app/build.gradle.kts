@@ -10,6 +10,12 @@ val firebase = Properties().apply {
     rootProject.file("firebase.properties").takeIf { it.exists() }?.reader()?.use { load(it) }
 }
 
+// La versión de la app. Se sube en cada entrega y se anota en CAMBIOS.md:
+// arreglos cambian el último número (0.2.1), funciones nuevas el de en medio (0.3.0).
+val versionApp = "0.2.0"
+// Android exige que este número crezca en cada entrega para dejar actualizar.
+val numeroDeEntrega = 2
+
 android {
     namespace = "mx.tortilleria.app"
     compileSdk {
@@ -19,8 +25,8 @@ android {
         applicationId = "mx.tlaxcalli.app"
         minSdk = 26
         targetSdk = 37
-        versionCode = 1
-        versionName = "0.1-prototipo"
+        versionCode = numeroDeEntrega
+        versionName = versionApp
         listOf("FIREBASE_PROYECTO" to "proyecto", "FIREBASE_APP" to "app", "FIREBASE_LLAVE" to "llave")
             .forEach { (campo, clave) ->
                 buildConfigField("String", campo, "\"${firebase.getProperty(clave, "")}\"")
@@ -52,6 +58,14 @@ android {
         compose = true
         buildConfig = true
     }
+}
+
+// `gradlew entrega` deja en la carpeta entregas/ el APK con la versión en el nombre.
+tasks.register<Copy>("entrega") {
+    dependsOn("assemblePiloto")
+    from(layout.buildDirectory.file("outputs/apk/piloto/app-piloto.apk"))
+    into(rootProject.layout.projectDirectory.dir("entregas"))
+    rename(".*", "Tlaxcalli-$versionApp.apk")
 }
 
 dependencies {
